@@ -31,13 +31,14 @@ Run `ctg doctor` before changing deploy state or troubleshooting the environment
 | **`ctg deploy`** | Deploy WASM binaries following DAG | `[contract]`, `--network`, `--source`, `-y`, `--force`, `--upgrade`, `--if-changed`, `--dry-run`, `--no-deps`, `--no-generate`, `--no-wire`, `--no-sync-env` |
 | **`ctg upgrade`** | In-place WASM upgrade on existing instance | `<contract>`, `--network`, `--source`, `-y`, `--if-changed`, `--expected-hash`, `--no-build`, `--generate`, `--sync-env` |
 | **`ctg estimate deploy`** | Simulate a deploy and print the fee estimate | `<contract>`, `--network`, `--source` (required) |
+| **`ctg estimate verify`** | Advisory CPU/memory budget for verifying a ZK proof on chain | `<circuit>`, `--network` (runs the protocol pre-flight first) |
 | **`ctg inspect`** | Compare a deployed contract with its local artifact | `<contract>`, `--network` |
 | **`ctg rollback`** | Restore a previous `contractId` from artifact history (local only) | `<contract>`, `--to <contractId>`, `--network`, `-y` |
 | **`ctg migrate artifacts`** | Upgrade `caatinga.artifacts.json` to the current schema | — |
 | **`ctg wire`** | Run `postDeploy` / `postDeployRead` hooks | `--network`, `--source`, `-y` |
 | **`ctg sync-env`** | Write `frontend.envFile` from the `frontend.env` mapping | `--network` |
 | **`ctg generate`** | Generate TS client bindings | `[contract]`, `--network`, `--strict-network` |
-| **`ctg status`** | Local artifacts + binding freshness table (no RPC) | `--network`, `--json`, `--strict` |
+| **`ctg status`** | Local artifacts + binding freshness table, plus ZK circuit drift (no RPC) | `--network`, `--json`, `--strict` |
 | **`ctg invoke`** | Execute state-changing contract calls | `<contract>.<method>`, `--<arg> <value>`, `--source`, `-y`, `--no-resolve-aliases` |
 | **`ctg read`** | Simulate read-only contract state queries | `<contract>.<method>`, `--<arg> <value>`, `--expect`, `--summary`, `--quiet`, `--source` (required on mainnet) |
 | **`ctg smoke`** | Run read-only smoke checks from `smoke.reads` / `postDeployRead` | `--network`, `--source` (required on mainnet) |
@@ -45,9 +46,35 @@ Run `ctg doctor` before changing deploy state or troubleshooting the environment
 | **`ctg ci run`** | CI helper: doctor → smoke, re-running the installed `ctg` | `--network`, `--source`, `--strict`, `--skip-smoke` |
 | **`ctg identity`** | Export/import Stellar CLI identity for CI | `export`, `import <archive>`, `--path` |
 | **`ctg version`** | Print the CLI version and the npm dist-tag advisory | — |
-| **`ctg zk`** | Circom Groth16 ZK proof helpers (`init`, `build`, `prove`, `invoke`) | `--allow-dev-ceremony` |
+| **`ctg zk`** | Circom Groth16 ZK proof helpers (see below) | `--allow-dev-ceremony` |
 
 `-y, --yes` skips the mainnet confirmation prompt (or set `CAATINGA_ASSUME_YES=true`).
+
+### ZK subcommands
+
+| Command | Description | Common Flags |
+| :--- | :--- | :--- |
+| **`ctg zk init`** | Scaffold a ZK project, or add `circuits/` and `contracts/verifier` to an existing one | `[projectName]`, `-t, --template`, `--minimal`, `--force` |
+| **`ctg zk build`** | Compile the circuit and run the trusted setup (reuses imported ceremony artifacts) | `[circuit]`, `--embed-vk`, `-n, --network`, `--allow-dev-ceremony` |
+| **`ctg zk prove`** | Generate a proof from `circuits/input.json` | `[circuit]`, `--debug` |
+| **`ctg zk invoke`** | Serialize the proof and call the verifier contract | `[circuit]`, `-s, --source` (required), `-n, --network`, `--embed-vk`, `-y`, `--allow-dev-ceremony` |
+| **`ctg zk import-ceremony`** | Replace dev-ceremony artifacts with an external MPC ceremony, pinned by sha256 | `[circuit]`, `-c, --ceremony <dir>` (required), `--source-url`, `--ceremony-name`, `--participants`, `--retrieved-at` |
+| **`ctg zk verify-ceremony`** | Offline re-check of an imported ceremony (hashes, `snarkjs zkey verify`, VK) | `[circuit]` |
+
+<Callout type="note">
+  As of 3.13.0 the verifier scaffold is upgradeable: its constructor takes an `admin`, passed from
+  config as `deployArgs: { admin: "${source.address}" }`. To switch to the embedded verification
+  key, run `ctg zk build --embed-vk` → `ctg build verifier` → `ctg upgrade verifier --source <admin>`
+  (same `contractId`), then `ctg zk prove` again if you are on a dev ceremony. Verifiers scaffolded
+  before 3.13.0 have no `upgrade` entrypoint and need one `ctg deploy verifier --upgrade` first.
+</Callout>
+
+<Callout type="note">
+  On mainnet, `ctg deploy <verifier>` and `ctg zk invoke` refuse dev-ceremony artifacts unless you
+  pass `--allow-dev-ceremony`, refuse an imported ceremony whose files changed since import
+  (`CAATINGA_ZK_CEREMONY_TAMPERED`, not waivable), and refuse networks below protocol 27
+  (`CAATINGA_ZK_PROTOCOL_VERSION_UNSUPPORTED`).
+</Callout>
 
 <Callout type="warning">
   `ctg generate` fails with `CAATINGA_INVALID_CONFIG` unless `frontend.bindingsOutput` is set in `caatinga.config.ts` — which is the case for every `--minimal` project. `doctor` and `status` only recommend running `generate` once it can actually succeed. See [`CAATINGA_INVALID_CONFIG`](/docs/reference/errors) for the exact snippet to add.

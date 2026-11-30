@@ -24,11 +24,44 @@ Caatinga is published as modular TypeScript npm packages under the `@caatinga` s
 
 ## Release & Versioning Policy
 
-- **Latest release**: `3.12.0` (all four packages ship in lockstep). `3.10.0` and `3.11.0` were versioned but never published to npm.
+- **Latest release**: `3.14.1` (all four packages ship in lockstep). `3.10.0` and `3.11.0` were versioned but never published to npm.
 - **Status**: v1.0 stable contract on npm major `3.x`. Breaking changes to the Tier 1 surface require a major bump and will land on an explicit `4.0.0`. ZK commands (`ctg zk *`) are experimental and outside the contract.
-- **Reproducible CI**: Pin an exact version (e.g. `@caatinga/cli@3.12.0`) rather than floating tags.
+- **Reproducible CI**: Pin an exact version (e.g. `@caatinga/cli@3.14.1`) rather than floating tags.
 - **Stellar CLI Compatibility**: Hard floor **23.0.0**; last tested **28.0.0**.
-- **`@caatinga/cli` dependency ranges**: `@caatinga/core` and `@caatinga/zk` `^3.12.0` or later, kept aligned with the release group.
+- **`@caatinga/cli` dependency ranges**: `@caatinga/core` and `@caatinga/zk` `^3.14.1` or later, kept aligned with the release group.
+
+### 3.14.1 highlights
+
+- **circom on arm64 and Windows**: where iden3/circom publishes no release asset (macOS arm64, Linux arm64, Windows), `ctg zk build` now uses a circom **2.1.9 or newer 2.x** found through `CAATINGA_CIRCOM` or on `PATH` instead of failing with `CAATINGA_ZK_UNSUPPORTED_PLATFORM`. The status line says that binary is not checksum-verified by Caatinga. Downloads on linux-amd64 and macos-amd64 are still pinned and verified.
+- **snarkjs installed from a lockfile**: snarkjs is installed with `npm ci --ignore-scripts` from a committed lockfile, so every transitive package is pinned by version and sha512 and no install script runs. The cache moves to `~/.caatinga/zk-tools/snarkjs-0.7.5-locked`, so the first ZK command after upgrading reinstalls snarkjs once.
+- **`evaluateWasmDrift` validates the network**: an unknown network now throws `CAATINGA_NETWORK_NOT_FOUND` instead of silently reporting no drift.
+- `ctg zk invoke --help` no longer describes `--embed-vk` as unsupported (it has worked since 3.13.0).
+
+### 3.14.0 highlights
+
+- **`CAATINGA_ZK_CHECKSUM_MISMATCH` is a public code**: a `circom` checksum failure used to surface as `CAATINGA_UNEXPECTED_ERROR`. Automation that matched that code for checksum failures should match the new one. Unmapped ZK errors also keep their `hint`.
+- **Stricter ceremony import**: `ctg zk import-ceremony` rejects verification keys that are not on the BLS12-381 curve (`CAATINGA_ZK_CEREMONY_INCOMPATIBLE`).
+- **`ctg zk verify-ceremony`** reports a failing `snarkjs` run as an execution error, no longer as a tampered ceremony.
+- **`ctg status`** reports `artifacts-missing` (with a hint) when a circuit's build artifacts are gone.
+
+### 3.13.0 highlights
+
+ZK deployment becomes production-ready, and `@caatinga/client` classifies Soroban simulation failures.
+
+- **Import an MPC ceremony** — `ctg zk import-ceremony <circuit> --ceremony <dir>` copies an external ceremony's `circuit_final.zkey` and `verification_key.json`, records `type: "mpc-multi-party"` and lifts the mainnet dev-ceremony block for that circuit. It pins the sha256 of every artifact plus provenance (`--source-url`, `--ceremony-name`, `--participants`, `--retrieved-at`). On mainnet, `ctg deploy <verifier>` and `ctg zk invoke` re-hash them and fail with `CAATINGA_ZK_CEREMONY_TAMPERED` if anything changed; `--allow-dev-ceremony` does not waive this. A key from another circuit fails with `CAATINGA_ZK_CEREMONY_INCOMPATIBLE`. `ctg zk build` reuses imported artifacts instead of overwriting them.
+- **`ctg zk verify-ceremony [circuit]`** — offline re-check of an imported ceremony: re-hashes the pinned artifacts, runs `snarkjs zkey verify` when a powers-of-tau was imported, and checks the verification key comes from the zkey. Stamps `verifiedAt` on success.
+- **`ctg estimate verify <circuit>`** (advisory) — on-chain CPU/memory budget for proof verification, fitted on testnet at about 40.5M instructions plus 3.56M per public signal, against 400M instructions / 40 MiB per transaction. In practice a circuit can expose about 100 public signals.
+- **ZK protocol pre-flight** — `ctg deploy <verifier>` and `ctg zk invoke` check the network's protocol version via `getNetwork` and fail with `CAATINGA_ZK_PROTOCOL_VERSION_UNSUPPORTED` below protocol 27. `ctg doctor` reports each network's protocol version as an advisory.
+- **Upgradeable verifier** — the verifier scaffold has `__constructor(admin)`, `admin()` and an admin-gated `upgrade(new_wasm_hash)`, and its config entry passes `deployArgs: { admin: "${source.address}" }`. **Breaking for existing verifier configs:** without that `deployArgs` line, the new verifier code fails to deploy. See [Gotchas](/docs/reference/gotchas).
+- **Embedded VK works end to end** — `ctg zk build --embed-vk` generates `contracts/verifier/src/vk.rs`, and `ctg zk invoke --embed-vk` calls `verify_proof_embedded`. The key is compiled into the contract, so it needs new code on chain: `ctg build verifier` then `ctg upgrade verifier --source <admin>`. On a dev ceremony, re-run `ctg zk prove` afterwards. Invoking against the placeholder `vk.rs` or a stale on-chain verifier fails with `CAATINGA_ZK_EMBED_VK_UNSUPPORTED`.
+- **`ctg zk build --network <name>`** — the mainnet dev-ceremony guard checks the network the artifacts are meant for, not only `defaultNetwork`.
+- **ZK drift in `ctg status`** — circuit built or not, ceremony type (`MPC (imported, verified <date>)` or `not verified`), and whether circuit sources, `input.json` or the verification key changed since the last prove (`vk-changed`). `--json` gains `ceremonyVerifiedAt`; `--strict` still guards bindings only.
+- **Clearer ZK errors** — a public signal in `circuits/input.json` reports `CAATINGA_ZK_INPUT_CONTAINS_PUBLIC_SIGNALS`; a config with no circuits reports `No ZK circuits configured in caatinga.config.ts`. `ctg zk init` now works in existing projects (copies `contracts/verifier`, fixes the config merge, works with `contracts: {}`).
+- **Simulation errors classified** — `read()`, `simulate()` and `invoke()` raise `CAATINGA_SIMULATION_ACCOUNT_NOT_FOUND`, `CAATINGA_SIMULATION_RESOURCE_LIMIT` and `CAATINGA_SIMULATION_ENTRY_ARCHIVED` where they used to raise `CAATINGA_XDR_PREPARE_FAILED` / `CAATINGA_XDR_SUBMIT_FAILED` or a raw SDK error. `invoke(method, args, { restore: true })` restores archived state first. See [Client API](/docs/client/caatinga-client).
+- **`ctg upgrade` reads the WASM hash from stdout** — it no longer fails with `CAATINGA_UPLOAD_FAILED` after a successful upload by mistaking the transaction hash for the WASM hash.
+- **zod 4.6.6** — `@caatinga/core` depends on `zod@^4.6.6` (GHSA-mrhx-c7xc-m3w5) and the browser templates ship a `zod` override. Existing projects: add `"zod": "^4.6.6"` to `overrides` in `package.json` (and in `pnpm-workspace.yaml` with pnpm), then reinstall. Some schema-validation hints now use zod 4 wording (e.g. `Invalid input: expected string, received undefined` instead of `Required`).
+- **Identity directory defaults** — `ctg identity export`/`import` use `STELLAR_CONFIG_HOME`, then `STELLAR_HOME`, then `XDG_CONFIG_HOME/stellar`, then `~/.config/stellar`. Archive imports are hardened against unsafe entries and partial replacement.
+- `ctg doctor` no longer reports false env drift for `export KEY=value` lines.
 
 ### 3.12.0 highlights
 

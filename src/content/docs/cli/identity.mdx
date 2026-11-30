@@ -15,14 +15,14 @@ Managing signing keys and identities is critical for secure deployment pipelines
 
 ### `identity export`
 
-Export your whole Stellar CLI config directory (`~/.config/stellar` by default, or `STELLAR_HOME`) as a base64-encoded tarball, written to **stdout**. This is not per-alias — it archives the entire config directory, including every identity stored there.
+Export your whole Stellar CLI config directory (see [Default config directory](#default-config-directory)) as a base64-encoded tarball, written to **stdout**. This is not per-alias — it archives the entire config directory, including every identity stored there.
 
 ```bash
 npx ctg identity export > stellar-config.b64
 ```
 
 **Flags:**
-- `--path <path>`: Stellar config directory to archive (default: `~/.config/stellar`).
+- `--path <path>`: Stellar config directory to archive (overrides the default).
 
 <Callout type="warning">
   The output is base64, **not encrypted**. Treat it as key material — pipe it straight into a CI secret store (e.g. `CAATINGA_CI_STELLAR_CONFIG_B64`) rather than saving it to disk.
@@ -41,7 +41,22 @@ npx ctg identity import stellar-config.b64
 `<archive>` is a positional argument: the path to the base64-encoded tarball file (not JSON, not encrypted).
 
 **Flags:**
-- `--path <path>`: Target Stellar config directory to restore into (default: `~/.config/stellar`).
+- `--path <path>`: Target Stellar config directory to restore into (overrides the default).
+
+As of 3.13.0, imports are hardened against unsafe archive entries and no longer leave the target directory partially replaced when an import fails.
+
+---
+
+### Default config directory
+
+As of 3.13.0, both commands pick the first non-empty value from:
+
+1. `STELLAR_CONFIG_HOME`
+2. `STELLAR_HOME`
+3. `XDG_CONFIG_HOME/stellar`
+4. `~/.config/stellar` (the previous default)
+
+`--path` always overrides this.
 
 ---
 

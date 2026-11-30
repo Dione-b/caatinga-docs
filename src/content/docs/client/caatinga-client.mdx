@@ -64,6 +64,21 @@ const result = await client.contract("counter").invoke<number>("increment");
 // Returns { status, contractId, transactionHash, result? }
 ```
 
+#### Restoring archived state
+
+As of 3.13.0, if the call touches archived Soroban state, pass `{ restore: true }` and a compatible
+generated binding submits a RestoreFootprint transaction first, signed by the connected wallet
+(after the wallet network check), then runs the call:
+
+```typescript
+await client.contract("counter").invoke("increment", { restore: true });
+// Methods with args: invoke("set", { value: 1 }, { restore: true })
+```
+
+Without it, the call fails with `CAATINGA_SIMULATION_ENTRY_ARCHIVED`. Because `restore` is an option
+key, a single object argument whose only key is `restore` is read as options, not as method args.
+Custom binding adapters receive the binding options as `methodOptions`.
+
 ### `buildXdr(method, args?)`
 Builds and prepares the unsigned/prepared XDR transaction payload without signing or submitting to the network.
 
@@ -71,6 +86,23 @@ Builds and prepares the unsigned/prepared XDR transaction payload without signin
 const tx = await client.contract("counter").buildXdr("increment");
 // Returns { unsignedXdr, preparedXdr }
 ```
+
+### Simulation errors
+
+As of 3.13.0, common simulation failures from `read()`, `simulate()` and `invoke()` (including
+errors raised inside the binding's `result` getter and `signAndSend`) have their own codes:
+
+| Code | Meaning |
+| :--- | :--- |
+| `CAATINGA_SIMULATION_ACCOUNT_NOT_FOUND` | Source account does not exist on the network — fund it |
+| `CAATINGA_SIMULATION_RESOURCE_LIMIT` | Budget or resource-fee limit exceeded (e.g. `Error(Budget, ExceededLimit)`) |
+| `CAATINGA_SIMULATION_ENTRY_ARCHIVED` | Archived state must be restored — retry `invoke()` with `{ restore: true }` |
+
+<Callout type="warning">
+  Before 3.13.0 these surfaced as `CAATINGA_XDR_PREPARE_FAILED`, `CAATINGA_XDR_SUBMIT_FAILED` or the
+  raw SDK error. Code that branches on those codes for these cases must handle the new ones. Other
+  errors keep their previous codes. See [Error Reference](/docs/reference/errors).
+</Callout>
 
 ---
 
