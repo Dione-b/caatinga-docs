@@ -535,7 +535,7 @@ export default defineConfig({
 
 ## Section: Introduction
 
-Path: /docs/getting-started/introduction
+Path: /docs
 Description: Overview of Caatinga, the deployment orchestrator and versioned artifact manager for Soroban.
 
 # Introduction to Caatinga

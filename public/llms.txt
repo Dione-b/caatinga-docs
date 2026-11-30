@@ -8,7 +8,7 @@
 - [Upgrade Strategies](/docs/concepts/upgrades): In-Place vs Redeploy smart contract upgrade strategies in Caatinga.
 - [Binding Freshness](/docs/concepts/freshness): How Caatinga tracks TypeScript binding synchronization with on-chain deployed contracts.
 - [Expect DSL & Assertions](/docs/configuration/expect-dsl): Declarative verification matchers for postDeploy, postDeployRead, smoke tests, and read --expect.
-- [Introduction](/docs/getting-started/introduction): Overview of Caatinga, the deployment orchestrator and versioned artifact manager for Soroban.
+- [Introduction](/docs): Overview of Caatinga, the deployment orchestrator and versioned artifact manager for Soroban.
 - [Requirements](/docs/getting-started/requirements): System requirements and dependencies needed to run Caatinga.
 - [Installation](/docs/getting-started/installation): How to install and set up Caatinga CLI in your project or globally.
 - [Add to an Existing Project](/docs/getting-started/existing-project): Adopt Caatinga in a Soroban project you already have — keep your contracts, Cargo workspace, and frontend.

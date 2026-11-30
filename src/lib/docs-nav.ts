@@ -17,8 +17,11 @@ function humanize(slug: string): string {
     .join(" ");
 }
 
+/** The docs entry served at the docs root (`/docs/`) instead of its own slug. */
+export const DOCS_HOME_ID = "getting-started/introduction";
+
 function entryHref(entry: CollectionEntry<"docs">): string {
-  return `/docs/${entry.id}`;
+  return entry.id === DOCS_HOME_ID ? "/docs" : `/docs/${entry.id}`;
 }
 
 function entrySection(entry: CollectionEntry<"docs">): string {
@@ -86,7 +89,7 @@ export interface Breadcrumb {
 export async function getBreadcrumb(pathname: string): Promise<Breadcrumb[]> {
   const current = normalizePath(pathname);
   const trail: Breadcrumb[] = [
-    { title: "Docs", href: "/docs/getting-started/introduction" },
+    { title: "Docs", href: "/docs" },
   ];
   const sections = await getNav();
 

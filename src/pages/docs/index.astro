@@ -1,19 +1,14 @@
 ---
-import { resolveHref } from "@/lib/url";
-const target = resolveHref("/docs/getting-started/introduction");
+import { getEntry, render } from "astro:content";
+import DocsLayout from "@layouts/DocsLayout.astro";
+import { mdxComponents } from "@/lib/mdx-components";
+import { DOCS_HOME_ID } from "@/lib/docs-nav";
+
+const entry = await getEntry("docs", DOCS_HOME_ID);
+if (!entry) throw new Error(`Docs home entry "${DOCS_HOME_ID}" not found`);
+const { Content, headings } = await render(entry);
 ---
 
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta http-equiv="refresh" content={`0;url=${target}`} />
-    <link rel="canonical" href={target} />
-    <title>Redirecting to Caatinga Docs...</title>
-  </head>
-  <body>
-    <script is:inline define:vars={{ target }}>
-      window.location.href = target;
-    </script>
-  </body>
-</html>
+<DocsLayout title={entry.data.title} description={entry.data.description} headings={headings}>
+  <Content components={mdxComponents} />
+</DocsLayout>

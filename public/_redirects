@@ -1,2 +1,6 @@
 # Single canonical domain: send the Netlify default domain to caatinga.xyz.
 https://docs-caatinga.netlify.app/* https://caatinga.xyz/:splat 301!
+
+# The introduction is served at the docs root.
+/docs/getting-started/introduction /docs/ 301
+/docs/getting-started/introduction/ /docs/ 301

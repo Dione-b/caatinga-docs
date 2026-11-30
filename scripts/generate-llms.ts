@@ -13,6 +13,11 @@ interface DocFile {
 const docsDir = path.join(process.cwd(), "src/content/docs");
 const publicDir = path.join(process.cwd(), "public");
 
+// The introduction is served at the docs root (see DOCS_HOME_ID in src/lib/docs-nav.ts).
+function docPath(id: string): string {
+  return id === "getting-started/introduction" ? "/docs" : `/docs/${id}`;
+}
+
 function parseFrontmatter(rawContent: string) {
   const frontmatterRegex = /^---\s*[\r\n]([\s\S]*?)[\r\n]---\s*[\r\n]/;
   const match = rawContent.match(frontmatterRegex);
@@ -101,8 +106,8 @@ function generate() {
   let summaryOutput = `# Caatinga Documentation Index for LLMs\n\n`;
 
   docFiles.forEach((doc) => {
-    fullOutput += `\n---\n\n## Section: ${doc.title}\n\nPath: /docs/${doc.id}\nDescription: ${doc.description}\n\n${doc.content}\n\n`;
-    summaryOutput += `- [${doc.title}](/docs/${doc.id}): ${doc.description}\n`;
+    fullOutput += `\n---\n\n## Section: ${doc.title}\n\nPath: ${docPath(doc.id)}\nDescription: ${doc.description}\n\n${doc.content}\n\n`;
+    summaryOutput += `- [${doc.title}](${docPath(doc.id)}): ${doc.description}\n`;
   });
 
   if (!fs.existsSync(publicDir)) {
