@@ -9,7 +9,7 @@ sidebar:
 
 Caatinga enforces machine-readable error codes for automation, CI pipelines, and programatic CLI integration.
 
-When a command fails, Caatinga returns a structured error payload containing the error code, category, description, and resolution instructions.
+When a command fails, the CLI prints the message, `Code: CAATINGA_…` and a `Hint:` to stderr and exits with status 1. In code, errors are `CaatingaError` instances with `code`, `message`, `hint` and `cause`. Match on `code`, never on the message. The categories on this page are documentation groupings only.
 
 ---
 
@@ -17,9 +17,9 @@ When a command fails, Caatinga returns a structured error payload containing the
 
 ### `CAATINGA_CONFIG_NOT_FOUND`
 - **Category**: Configuration
-- **Description**: `caatinga.config.ts` was not found in the root directory.
-- **Common Causes**: Running commands outside a Caatinga workspace root.
-- **How to Fix**: Run `npx ctg init` or navigate to your project root containing `caatinga.config.ts`.
+- **Description**: `caatinga.config.ts` was not found in the current working directory (there is no upward search).
+- **Common Causes**: Running commands from a subdirectory or outside a Caatinga project.
+- **How to Fix**: Run the command from your project root, or scaffold a new project with `npx ctg init <projectName>`.
 
 ---
 
@@ -42,7 +42,7 @@ When a command fails, Caatinga returns a structured error payload containing the
 ### `CAATINGA_DEPLOY_FAILED`
 - **Category**: Deployment
 - **Description**: Deployment failed during Stellar network execution.
-- **Common Causes**: Insufficient account balance for fees, invalid identity alias, or network RPC timeout.
+- **Common Causes**: Stellar CLI `contract deploy` exited non-zero (insufficient balance for fees, simulation/transaction failure, unknown identity), or its output could not be accepted. A timeout surfaces as `CAATINGA_COMMAND_TIMEOUT` instead.
 - **How to Fix**: Verify `npx ctg doctor`, check account funds on Testnet/Mainnet, and ensure `--source` alias exists.
 
 <Callout type="note">
@@ -53,8 +53,8 @@ When a command fails, Caatinga returns a structured error payload containing the
 
 ### `CAATINGA_INVALID_CONFIG`
 - **Category**: Configuration
-- **Description**: `caatinga.config.ts` failed schema validation.
-- **Common Causes**: Running `ctg generate` without a `frontend.bindingsOutput` field configured — this includes every project scaffolded with `--minimal`.
+- **Description**: Project or client configuration failed validation.
+- **Common Causes**: Schema violations in `caatinga.config.ts`; a `${contracts.X.contractId}` placeholder whose contract is not in `dependsOn`; an invalid `expect` matcher (non-numeric `minLength`/`maxLength`, invalid `matches` regex); in `@caatinga/client`, a `readSourceAccount` / `sourceAccount` that is not a `G…` key; and most commonly, running `ctg generate` without `frontend.bindingsOutput` — which includes every project scaffolded with `--minimal`.
 - **How to Fix**: As of 3.9.2, the error prints the exact snippet to paste:
 
   ```ts
@@ -69,15 +69,15 @@ When a command fails, Caatinga returns a structured error payload containing the
 
 ### `CAATINGA_NETWORK_NOT_FOUND`
 - **Category**: Configuration
-- **Description**: The network name passed to `--network` is not declared in `caatinga.config.ts` and is not one of the well-known networks.
-- **Common Causes**: Typo in `--network`, or a custom network missing from config.
+- **Description**: The selected network (`--network`, or `defaultNetwork`) is not declared under `networks` in `caatinga.config.ts`.
+- **Common Causes**: Typo in `--network`, or a network missing from config. Well-known names such as `testnet` and `mainnet` must still be declared; for those, the hint includes a paste-ready snippet. An empty `--network ""` also fails instead of falling back to `defaultNetwork`.
 - **How to Fix**: As of 3.9.2, the hint renders a config snippet from the same typed network definitions Caatinga uses internally, so the emitted `networkPassphrase`, RPC URL, and other fields cannot drift from what the schema actually accepts (earlier versions emitted a hand-written snippet with an invalid `passphrase:` key and the wrong mainnet passphrase).
 
 ---
 
 ### `CAATINGA_INVALID_TEMPLATE_MANIFEST` / `CAATINGA_TEMPLATE_INCOMPATIBLE`
 - **Category**: Templates
-- **Description**: A template's `caatinga.template.json` manifest is malformed, or declares a `compatibleCore` range that the installed `@caatinga/core` version does not satisfy.
+- **Description**: A template's `caatinga.template.json` manifest is malformed, or declares a `compatibleCore` range that the installed `@caatinga/core` version does not satisfy (or a `caatinga.templateVersion` other than the current template version).
 - **Common Causes**: A hand-edited or third-party template with a bad manifest.
 - **How to Fix**: Check the manifest against the template schema, or bump `compatibleCore`. Prior to 3.9.2 these were reported as `CAATINGA_UNEXPECTED_ERROR` — if your automation greps for that code to detect bad templates, update it to match these codes instead.
 
@@ -93,27 +93,277 @@ When a command fails, Caatinga returns a structured error payload containing the
 
 ### `CAATINGA_UNSAFE_SOURCE_ACCOUNT`
 - **Category**: Security / Identity
-- **Description**: The resolved source account failed a safety check (e.g. a `postDeploy` hook `source` override that isn't an allowed alias).
-- **How to Fix**: Ensure any `source` override passed to hooks or commands resolves through `assertSafeSourceAccount`'s allowed identity set.
+- **Description**: `--source` (or a hook/smoke `source` override) has an unsafe shape: a flag-shaped value starting with `-`, or a `G…` value that is not a valid public key. Secret keys, seed phrases and valid public keys get their own codes above.
+- **How to Fix**: Pass a local Stellar CLI identity alias, for example `--source alice`.
 
 ---
 
-### `ZK_CHECKSUM_MISMATCH`
+### `CAATINGA_SIMULATION_ACCOUNT_NOT_FOUND`
+- **Category**: Client / Simulation
+- **Description**: The source account used for simulation or signing does not exist on the selected network.
+- **Common Causes**: An unfunded wallet account; RPC reported `ACCOUNT_NOT_FOUND`, `txNO_ACCOUNT` or equivalent.
+- **How to Fix**: Fund the account with enough XLM to create it and cover fees, or use an existing funded account. New in 3.13.0 — previously surfaced as `CAATINGA_XDR_PREPARE_FAILED` / `CAATINGA_XDR_SUBMIT_FAILED`.
+
+---
+
+### `CAATINGA_SIMULATION_RESOURCE_LIMIT`
+- **Category**: Client / Simulation
+- **Description**: Soroban simulation exceeded a resource limit or rejected its resource fee.
+- **Common Causes**: `Error(Budget, ExceededLimit)`, budget exhaustion, or an insufficient resource fee.
+- **How to Fix**: Inspect the RPC diagnostics; reduce the contract's resource use, or use the simulation's transaction data and fee when building a custom transaction. New in 3.13.0.
+
+---
+
+### `CAATINGA_SIMULATION_ENTRY_ARCHIVED`
+- **Category**: Client / Simulation
+- **Description**: The invocation needs archived Soroban state restored first.
+- **Common Causes**: RPC or a generated binding reported `ENTRY_ARCHIVED`, an expired-state error, or a `restorePreamble`.
+- **How to Fix**: Call `invoke(method, args, { restore: true })` so a compatible generated binding submits a RestoreFootprint transaction (signed by the wallet) before retrying. For `read()`/`simulate()`, restore the state with a separate RestoreFootprint transaction, then retry. See [Client API](/docs/client/caatinga-client). New in 3.13.0.
+
+---
+
+### `CAATINGA_ZK_CHECKSUM_MISMATCH`
 - **Category**: ZK / Security
 - **Description**: A `circom` binary — freshly downloaded from GitHub or read from the `~/.caatinga/zk-tools` cache — did not match its pinned SHA-256.
 - **Common Causes**: A tampered release asset, an on-path tamperer, or a corrupted/stale cache entry. The mismatching file is deleted automatically.
-- **How to Fix**: Do not blindly retry — verify the release asset yourself before re-running `ctg zk build`. Treat a mismatch as a possible supply-chain compromise, not a flaky download.
+- **How to Fix**: Do not blindly retry — verify the release asset yourself before re-running `ctg zk build`. Treat a mismatch as a possible supply-chain compromise, not a flaky download. As of 3.13.0 the error names the pinned version, the download URL and the release page.
+
+<Callout type="note">
+  Before 3.14.0 this failure was reported as `CAATINGA_UNEXPECTED_ERROR` (internally `ZK_CHECKSUM_MISMATCH`). Update automation that matched the old code.
+</Callout>
+
+---
+
+### `CAATINGA_ZK_CEREMONY_TAMPERED`
+- **Category**: ZK / Security
+- **Description**: Imported ceremony artifacts no longer match what was pinned at import, or do not verify against each other.
+- **Common Causes**: On mainnet, `ctg deploy <verifier>` or `ctg zk invoke` found `circuit_final.zkey`, `verification_key.json` or the `.ptau` changed or missing since `ctg zk import-ceremony` (or an `mpc-multi-party` manifest with no hashes); or `ctg zk verify-ceremony` found the zkey does not derive from the circuit and powers-of-tau.
+- **How to Fix**: Restore the original files, or re-import them after auditing where the change came from; run `ctg zk verify-ceremony` before deploying. `--allow-dev-ceremony` does **not** waive this check. Treat it as a possible supply-chain compromise of the trusted setup.
+
+---
+
+### `CAATINGA_ZK_CEREMONY_INCOMPATIBLE`
+- **Category**: ZK
+- **Description**: Ceremony artifacts do not match the circuit being built.
+- **Common Causes**: `ctg zk import-ceremony` was given a zkey / verification key from a different circuit (public-signal count mismatch), or, as of 3.14.0, a verification key not on the BLS12-381 curve. Also raised when the zkey or verification key is missing from `--ceremony`, the circuit has not been compiled yet (run `ctg zk build` first), the key is not Groth16, or `ctg zk verify-ceremony` finds no imported MPC ceremony.
+- **How to Fix**: Import artifacts produced from the same circuit source, or re-run the trusted setup for this circuit.
+
+---
+
+### `CAATINGA_ZK_PROTOCOL_VERSION_UNSUPPORTED`
+- **Category**: ZK / Network
+- **Description**: The target network is below protocol 27, which the verifier (built with `soroban-sdk` 27) requires.
+- **Common Causes**: `ctg deploy <verifier>` or `ctg zk invoke` against an older network, detected via Soroban RPC `getNetwork`.
+- **How to Fix**: Target a network at protocol 27 or newer. `ctg doctor` shows each network's protocol version as an advisory. If the protocol cannot be determined (slow RPC), the check stays advisory.
+
+---
+
+### `CAATINGA_ZK_EMBED_VK_UNSUPPORTED`
+- **Category**: ZK
+- **Description**: `ctg zk invoke --embed-vk` was requested but the embedded verification key is not available.
+- **Common Causes**: `contracts/verifier/src/vk.rs` is missing or still the scaffold placeholder, or the verifier on chain was deployed before `vk.rs` was generated.
+- **How to Fix**: Run `ctg zk build <circuit> --embed-vk`, then `ctg build verifier` and `ctg upgrade verifier --source <admin>` (or `ctg deploy verifier --upgrade` for a pre-3.13.0 verifier). Or use the dynamic-VK flow without `--embed-vk`. The error keeps the original Stellar CLI trap as its cause.
+
+---
+
+### `CAATINGA_ZK_INPUT_CONTAINS_PUBLIC_SIGNALS`
+- **Category**: ZK
+- **Description**: `circuits/input.json` contains a signal the circuit declares as public.
+- **Common Causes**: Including a derived output (such as `c` in the multiplier scaffold) instead of only private witnesses.
+- **How to Fix**: Remove the named signal from `circuits/input.json`. snarkjs derives public signals during proving and writes them to `.artifacts/zk/<circuit>/public.json`.
 
 ---
 
 ### `CAATINGA_ARTIFACT_NOT_FOUND`
 - **Category**: Artifacts
 - **Description**: `caatinga.artifacts.json` is missing or requested contract entry does not exist.
-- **Common Causes**: Attempting `ctg invoke` or `ctg read` before running `ctg deploy`.
-- **How to Fix**: Run `npx ctg deploy --network <network>` to generate artifacts.
+- **Common Causes**: Attempting `ctg invoke`, `read`, `generate`, `inspect`, `upgrade`, `sync-env`, `rollback` or `wire` before running `ctg deploy`; or the built Wasm is not at the configured `wasm` path (for example `CARGO_TARGET_DIR` redirected the build output).
+- **How to Fix**: Run `npx ctg deploy --network <network> --source <alias>` to record the contract. For a missing Wasm, run `ctg build`; if `CARGO_TARGET_DIR` is set, unset it or update `wasm` in `caatinga.config.ts`.
+
+---
+
+## Client & Wallet
+
+Thrown by `@caatinga/client`. See [Client API](/docs/client/caatinga-client).
+
+### `CAATINGA_WALLET_NOT_CONNECTED`
+- **Category**: Client / Wallet
+- **Description**: The wallet public key could not be obtained.
+- **Common Causes**: No `wallet` configured when calling `invoke()` or `buildXdr()`; `getPublicKey()` rejected or returned an empty address (extension locked or not installed, access denied). `read()`/`simulate()` fall back to the next source account instead of throwing.
+- **How to Fix**: Configure a wallet adapter, connect it, grant account access, and retry.
+
+---
+
+### `CAATINGA_WALLET_TIMEOUT`
+- **Category**: Client / Wallet
+- **Description**: A wallet call did not settle within the configured timeout.
+- **Common Causes**: `getPublicKey()`, `signTransaction()` or `getNetworkPassphrase()` exceeded `walletTimeout`, or a session `connect()`/`restore()` exceeded its `timeout`. There is no timeout unless one is set; often the adapter never rejects when the user dismisses the prompt.
+- **How to Fix**: Make the adapter reject on dismissal, approve the prompt, or increase the timeout.
+
+---
+
+### `CAATINGA_WALLET_NETWORK_MISMATCH`
+- **Category**: Client / Wallet
+- **Description**: The wallet is on a different network than the app, detected before an `invoke()` is built or signed.
+- **Common Causes**: The adapter's `getNetworkPassphrase()` (implemented by the Freighter and Stellar Wallets Kit adapters) differs from `config.network.networkPassphrase`. Wallets that cannot report their network are not blocked.
+- **How to Fix**: Switch the wallet to the network named in the hint, or point the app at the wallet's network.
+
+---
+
+### `CAATINGA_XDR_SIGN_FAILED`
+- **Category**: Client / Wallet
+- **Description**: The wallet failed to sign the prepared transaction (or the RestoreFootprint transaction with `restore: true`).
+- **Common Causes**: `signTransaction()` rejected, threw, or returned empty or invalid XDR (user rejection, wrong network, adapter bug).
+- **How to Fix**: Connect the wallet, confirm its network, and approve the transaction.
+
+---
+
+### `CAATINGA_MULTI_AUTH_REQUIRED`
+- **Category**: Client / Wallet
+- **Description**: The invocation needs Soroban auth-entry signatures from accounts other than the invoker.
+- **Common Causes**: The binding raised `NeedsMoreSignaturesError`.
+- **How to Fix**: Multi-party auth is application-owned: collect each signer's `signAuthEntry` signature in your app, then re-submit.
+
+---
+
+### `CAATINGA_CONTRACT_NOT_FOUND`
+- **Category**: Configuration / Client
+- **Description**: The contract name is not configured.
+- **Common Causes**: An unknown contract name passed to a CLI command, or `client.contract(name)` for a name missing from `createCaatingaClient({ contracts })`.
+- **How to Fix**: Add the contract to `caatinga.config.ts` or to the client `contracts` map, or use a configured name.
+
+---
+
+### `CAATINGA_CONTRACT_ARTIFACT_NOT_FOUND`
+- **Category**: Client / Artifacts
+- **Description**: The client could not resolve a contract ID on the selected network.
+- **Common Causes**: `config.network.name` is not a network in the artifacts, or the contract was not deployed there, and no explicit `contractId` was registered.
+- **How to Fix**: Run `ctg deploy <contract> --network <network> --source <alias>`, or pass `contractId` in the contract registration.
+
+---
+
+### `CAATINGA_PLACEHOLDER_BINDING`
+- **Category**: Client / Binding
+- **Description**: The app still imports the scaffolded placeholder binding instead of generated bindings.
+- **Common Causes**: `ctg generate` was not run after deploy.
+- **How to Fix**: Run `ctg generate <contract> --network <network>`, then restart the dev server.
+
+---
+
+### `CAATINGA_BINDING_CLIENT_NOT_FOUND`
+- **Category**: Client / Binding
+- **Description**: The generated binding does not export `Client`.
+- **Common Causes**: Missing, stale or incompatible binding output.
+- **How to Fix**: Run `ctg generate <contract> --network <network>`.
+
+---
+
+### `CAATINGA_BINDING_METHOD_NOT_FOUND`
+- **Category**: Client / Binding
+- **Description**: The requested method does not exist on the binding client.
+- **Common Causes**: Wrong method name, or stale bindings.
+- **How to Fix**: Check the method name or regenerate bindings.
+
+---
+
+### `CAATINGA_XDR_BUILD_FAILED`
+- **Category**: Client / XDR
+- **Description**: The client could not build or read transaction XDR.
+- **Common Causes**: The binding transaction object is incompatible or lacks `toXDR()`.
+- **How to Fix**: Regenerate bindings, or provide a compatible binding adapter.
+
+---
+
+### `CAATINGA_XDR_PREPARE_FAILED`
+- **Category**: Client / XDR
+- **Description**: The binding's prepare/simulate step failed for an unclassified reason.
+- **Common Causes**: RPC connectivity or simulation errors other than the three `CAATINGA_SIMULATION_*` cases.
+- **How to Fix**: Check RPC connectivity, the error `cause`, and binding compatibility.
+
+---
+
+### `CAATINGA_XDR_SUBMIT_FAILED`
+- **Category**: Client / XDR
+- **Description**: The client could not submit the signed transaction.
+- **Common Causes**: RPC rejected the transaction or the binding's submit failed. Also raised when `invoke()` is called on a read-only method; the hint then suggests `read()`.
+- **How to Fix**: Check the signature, RPC URL, network passphrase and account state. For read-only methods, use `read()`.
+
+---
+
+### `CAATINGA_XDR_RESULT_FAILED`
+- **Category**: Client / XDR
+- **Description**: A result could not be interpreted.
+- **Common Causes**: A read returned a contract `Result` that is `Err`, or after submission the binding returned an object without a transaction hash or result.
+- **How to Fix**: Check contract inputs and argument encoding; for submit shapes, inspect `debugRaw`.
+
+---
+
+### `CAATINGA_READ_RESULT_MISSING`
+- **Category**: Client / XDR
+- **Description**: A simulated read did not expose a return value.
+- **Common Causes**: Simulation completed but the binding output had no usable `result`.
+- **How to Fix**: Confirm the method returns a value, regenerate bindings, or rerun with `debugRaw`.
+
+---
+
+## CLI & Deployment
+
+### `CAATINGA_SOURCE_ACCOUNT_REQUIRED`
+- **Category**: Security / Identity
+- **Description**: A source identity is required but none was given.
+- **Common Causes**: `ctg read` or `ctg smoke` ran on mainnet without `--source` or `CAATINGA_SOURCE` (elsewhere they fall back to `alice`), or an empty source was passed.
+- **How to Fix**: Pass `--source <alias>` or set `CAATINGA_SOURCE`.
+
+---
+
+### `CAATINGA_ADDRESS_ALIAS_UNRESOLVED`
+- **Category**: Invocation
+- **Description**: An argument looked like a CLI identity alias but could not be resolved to an address.
+- **Common Causes**: A string arg of 3+ characters matching `[A-Za-z0-9_-]+` (for example `alice`) was treated as an alias and `stellar keys address` failed.
+- **How to Fix**: For a plain string, prefix it with `\` or pass `--no-resolve-aliases`. Otherwise use `${source.address}`, a `G…` address, or create the identity.
+
+---
+
+### `CAATINGA_POST_DEPLOY_VERIFY_FAILED`
+- **Category**: Deployment / Verification
+- **Description**: An `expect` check did not match.
+- **Common Causes**: A failed `expect` in `postDeploy`, `postDeployRead`, `ctg smoke`, or `ctg read --expect`.
+- **How to Fix**: Check contract state and the `expect` value. Prefer structural matchers (`{ matcher: "isArray" }`) for mutable state. See [Expect DSL](/docs/configuration/expect-dsl).
+
+---
+
+### `CAATINGA_MAINNET_CONFIRMATION_REQUIRED`
+- **Category**: Deployment / Safety
+- **Description**: A mainnet transaction requires explicit confirmation.
+- **Common Causes**: Targeting mainnet non-interactively without `--yes` / `CAATINGA_ASSUME_YES=true`, or the prompt was declined.
+- **How to Fix**: Confirm the prompt, or pass `--yes` (or set `CAATINGA_ASSUME_YES=true`) in CI.
+
+---
+
+### `CAATINGA_COMMAND_TIMEOUT`
+- **Category**: Commands
+- **Description**: A subprocess exceeded its timeout and was killed.
+- **Common Causes**: A stalled registry, network or process (`npm view`, binding generation, `stellar` deploy/invoke).
+- **How to Fix**: Check network and registry availability, then retry. The hint reports the limit.
+
+---
+
+### `CAATINGA_ZK_DEV_CEREMONY_BLOCKED`
+- **Category**: ZK / Security
+- **Description**: A mainnet operation was blocked because the artifacts come from a single-party dev ceremony.
+- **Common Causes**: `ctg zk build`, `ctg deploy <verifier>` or `ctg zk invoke` on mainnet with a dev ceremony.
+- **How to Fix**: Use testnet for development, or import audited MPC ceremony artifacts with `ctg zk import-ceremony`. `--allow-dev-ceremony` is for conscious testing only.
+
+---
+
+### `CAATINGA_ZK_UNSUPPORTED_PLATFORM`
+- **Category**: ZK
+- **Description**: No usable `circom` exists for this OS/architecture.
+- **Common Causes**: As of 3.14.1, on macOS arm64, Linux arm64 and Windows (no pinned release asset) no `circom` 2.1.9+ (2.x) was found via `CAATINGA_CIRCOM` or `PATH`.
+- **How to Fix**: Install `circom` 2.1.9+ and put it on `PATH`, or set `CAATINGA_CIRCOM`. Such a binary is not checksum-verified by Caatinga.
 
 ---
 
 <Callout type="note">
-  This catalog is a curated subset of the 69 public `CAATINGA_*` codes (see the full table in the repository's `docs/errors.md`) — absence from this page does not mean a code doesn't exist. See `packages/core/src/errors/CaatingaErrorCode.ts` for the full enum, and note that the no-retry/retry classification for transient failures (used by `deploy`, `upgrade`, and post-deploy hooks) is enforced against `error.code` directly as of 3.9.2, not by scanning error message text.
+  This catalog is a curated subset of the 78 public `CAATINGA_*` codes (see the full table in the repository's `docs/errors.md`) — absence from this page does not mean a code doesn't exist. See `packages/core/src/errors/CaatingaErrorCode.ts` for the full enum, and note that the no-retry/retry classification for transient failures (used by `deploy`, `upgrade`, and post-deploy hooks) is enforced against `error.code` directly as of 3.9.2, not by scanning error message text.
 </Callout>

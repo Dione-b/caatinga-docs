@@ -10,7 +10,18 @@ import { resolveHref } from "@/lib/url";
   <Container size="xl">
     <div class="flex h-16 items-center justify-between gap-4">
       <div class="flex items-center gap-6">
-        <a href={resolveHref("/")} class="text-sm font-semibold tracking-tight text-ink">
+        <a
+          href={resolveHref("/")}
+          class="flex items-center gap-2.5 text-sm font-semibold tracking-tight text-ink focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
+        >
+          <img
+            src={resolveHref("/logo-96.webp")}
+            alt=""
+            width="32"
+            height="32"
+            class="size-8 shrink-0"
+            decoding="async"
+          />
           CAATINGA
         </a>
         <nav class="hidden items-center gap-4 text-sm text-muted lg:flex">
