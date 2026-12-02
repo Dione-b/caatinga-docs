@@ -120,7 +120,7 @@ const capabilities = [
 {"}"});</code></pre>
           </figure>
 
-          <figure class="file">
+          <figure class="file record">
             <figcaption>caatinga.artifacts.json, after <code>ctg deploy</code></figcaption>
             <pre><code>{"{"}
   <span class="p">"project"</span>: <span class="s">"my-dapp"</span>,
@@ -129,16 +129,16 @@ const capabilities = [
     <span class="p">"testnet"</span>: {"{"}
       <span class="p">"contracts"</span>: {"{"}
         <span class="p">"vault"</span>: {"{"}
-          <span class="p">"contractId"</span>: <span class="s">"CDW7…K2LA"</span>,
-          <span class="p">"wasmHash"</span>: <span class="s">"9e41…c07b"</span>,
-          <span class="p">"deployedAt"</span>: <span class="s">"2026-12-02T12:40:18Z"</span>,
+          <span class="p">"contractId"</span>: <span class="s rec">"CDW7…K2LA"</span>,
+          <span class="p">"wasmHash"</span>: <span class="s rec">"9e41…c07b"</span>,
+          <span class="p">"deployedAt"</span>: <span class="s rec">"2026-12-02T12:40:18Z"</span>,
           <span class="p">"dependencies"</span>: [<span class="s">"token"</span>],
           <span class="p">"resolvedDeployArgs"</span>: {"{"}
-            <span class="p">"token"</span>: <span class="s">"CBQH…V4TZ"</span>
+            <span class="p">"token"</span>: <span class="s rec">"CBQH…V4TZ"</span>
           {"}"}
         {"}"}
       {"}"},
-      <span class="p">"dependencyGraph"</span>: {"{"} <span class="p">"vault"</span>: [<span class="s">"token"</span>] {"}"}
+      <span class="p">"dependencyGraph"</span>: <span class="rec">{"{"} <span class="p">"vault"</span>: [<span class="s">"token"</span>] {"}"}</span>
     {"}"}
   {"}"}
 {"}"}</code></pre>
@@ -425,5 +425,81 @@ const capabilities = [
   .closing-copy a:focus-visible {
     outline: 2px solid var(--color-primary);
     outline-offset: 2px;
+  }
+  /* Scroll-driven effects. Native CSS scroll timelines only: browsers without
+     them, and anyone who prefers reduced motion, get the finished page. */
+  @supports (animation-timeline: view()) {
+    @media (prefers-reduced-motion: no-preference) {
+      /* Section titles rise out of their own baseline as they enter. */
+      .h2,
+      .closing-title {
+        animation-name: title-in;
+        animation-timing-function: linear;
+        animation-fill-mode: both;
+        animation-timeline: view();
+        animation-range: entry 0% entry 100%;
+      }
+
+      /* Capability rules draw left to right. */
+      .cap {
+        border-top-color: transparent;
+        position: relative;
+      }
+
+      .cap::before {
+        content: "";
+        position: absolute;
+        inset: -1px 0 auto 0;
+        height: 1px;
+        background: var(--color-border);
+        transform-origin: left;
+        animation-name: rule-draw;
+        animation-timing-function: linear;
+        animation-fill-mode: both;
+        animation-timeline: view();
+        animation-range: entry 0% entry 100%;
+      }
+
+      /* The record: each value is written in as it scrolls into view. */
+      .record .rec {
+        display: inline-block;
+        animation-name: write;
+        animation-timing-function: linear;
+        animation-fill-mode: both;
+        animation-timeline: view();
+        animation-range: cover 18% cover 38%;
+      }
+    }
+  }
+
+  @keyframes title-in {
+    from {
+      clip-path: inset(0 0 100% 0);
+      transform: translateY(0.35em);
+    }
+    to {
+      clip-path: inset(0 0 -0.2em 0);
+      transform: none;
+    }
+  }
+
+  @keyframes rule-draw {
+    from {
+      transform: scaleX(0);
+    }
+  }
+
+  @keyframes write {
+    from {
+      clip-path: inset(0 100% 0 0);
+      color: var(--color-primary-ink);
+    }
+    60% {
+      clip-path: inset(0 0 0 0);
+      color: var(--color-primary-ink);
+    }
+    to {
+      clip-path: inset(0 0 0 0);
+    }
   }
 </style>
