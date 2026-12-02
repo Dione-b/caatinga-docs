@@ -28,27 +28,36 @@ Run `ctg doctor` before changing deploy state or troubleshooting the environment
 | **`ctg init`** | Scaffold new Soroban project | `<name>`, `-t, --template`, `--minimal` (alias `--empty`) |
 | **`ctg doctor`** | Health check of toolchain & config | `--network`, `--source`, `--all-networks`, `--strict`, `--strict-env`, `--strict-bindings` |
 | **`ctg build`** | Compile Rust contracts to WASM | `[contract]` (omit to build every contract) |
-| **`ctg deploy`** | Deploy WASM binaries following DAG | `[contract]`, `--network`, `--source`, `-y`, `--force`, `--upgrade`, `--if-changed`, `--dry-run`, `--no-deps`, `--no-generate`, `--no-wire`, `--no-sync-env` |
-| **`ctg upgrade`** | In-place WASM upgrade on existing instance | `<contract>`, `--network`, `--source`, `-y`, `--if-changed`, `--expected-hash`, `--no-build`, `--generate`, `--sync-env` |
+| **`ctg deploy`** | Deploy WASM binaries following DAG | `[contract]`, `--network`, `-s, --source` (required), `-y`, `--force`, `--upgrade`, `--if-changed`, `--dry-run`, `--no-deps`, `--no-generate`, `--no-wire`, `--no-sync-env`, `--no-stale-check`, `--verify-deps`, `--allow-dev-ceremony` |
+| **`ctg upgrade`** | In-place WASM upgrade on existing instance | `<contract>`, `--network`, `-s, --source` (required), `-y`, `--if-changed`, `--expected-hash`, `--no-build`, `--generate`, `--sync-env` |
 | **`ctg estimate deploy`** | Simulate a deploy and print the fee estimate | `<contract>`, `--network`, `--source` (required) |
-| **`ctg estimate verify`** | Advisory CPU/memory budget for verifying a ZK proof on chain | `<circuit>`, `--network` (runs the protocol pre-flight first) |
+| **`ctg estimate verify`** | Advisory CPU/memory budget for verifying a ZK proof on chain | `<circuit>`, `--network` (optional; when given, runs the protocol pre-flight first) |
 | **`ctg inspect`** | Compare a deployed contract with its local artifact | `<contract>`, `--network` |
 | **`ctg rollback`** | Restore a previous `contractId` from artifact history (local only) | `<contract>`, `--to <contractId>`, `--network`, `-y` |
 | **`ctg migrate artifacts`** | Upgrade `caatinga.artifacts.json` to the current schema | — |
-| **`ctg wire`** | Run `postDeploy` / `postDeployRead` hooks | `--network`, `--source`, `-y` |
+| **`ctg wire`** | Run `postDeploy` / `postDeployRead` hooks | `--network`, `-s, --source` (required), `-y` |
 | **`ctg sync-env`** | Write `frontend.envFile` from the `frontend.env` mapping | `--network` |
 | **`ctg generate`** | Generate TS client bindings | `[contract]`, `--network`, `--strict-network` |
 | **`ctg status`** | Local artifacts + binding freshness table, plus ZK circuit drift (no RPC) | `--network`, `--json`, `--strict` |
-| **`ctg invoke`** | Execute state-changing contract calls | `<contract>.<method>`, `--<arg> <value>`, `--source`, `-y`, `--no-resolve-aliases` |
-| **`ctg read`** | Simulate read-only contract state queries | `<contract>.<method>`, `--<arg> <value>`, `--expect`, `--summary`, `--quiet`, `--source` (required on mainnet) |
-| **`ctg smoke`** | Run read-only smoke checks from `smoke.reads` / `postDeployRead` | `--network`, `--source` (required on mainnet) |
+| **`ctg invoke`** | Execute state-changing contract calls | `<contract>.<method>`, `-- --<arg> <value>`, `-s, --source` (required), `--network`, `-y`, `--no-resolve-aliases` |
+| **`ctg read`** | Simulate read-only contract state queries | `<contract>.<method>`, `-- --<arg> <value>`, `--network`, `--expect`, `--summary`, `--quiet`, `--source` (defaults to `CAATINGA_SOURCE`, then `alice`; required on mainnet), `--no-resolve-aliases` |
+| **`ctg smoke`** | Run read-only smoke checks from `smoke.reads` / `postDeployRead` | `--network`, `--source` (defaults to `CAATINGA_SOURCE`, then `alice`; required on mainnet) |
 | **`ctg regression`** | Local CI recipe: `pnpm test` → build → deploy `--if-changed` → generate → smoke | `--source` (required), `--network`, `-y`, `--skip-<step>` |
 | **`ctg ci run`** | CI helper: doctor → smoke, re-running the installed `ctg` | `--network`, `--source`, `--strict`, `--skip-smoke` |
 | **`ctg identity`** | Export/import Stellar CLI identity for CI | `export`, `import <archive>`, `--path` |
-| **`ctg version`** | Print the CLI version and the npm dist-tag advisory | — |
+| **`ctg version`** | Print the CLI version and the npm dist-tag advisory | — (also `ctg -v` / `ctg --version`) |
 | **`ctg zk`** | Circom Groth16 ZK proof helpers (see below) | `--allow-dev-ceremony` |
 
 `-y, --yes` skips the mainnet confirmation prompt (or set `CAATINGA_ASSUME_YES=true`).
+
+Contract arguments for `ctg invoke` and `ctg read` go after `--`, because they are forwarded to the Stellar CLI after the method name:
+
+```bash
+npx ctg invoke counter.increment --source alice -- --user alice
+npx ctg read counter.get -- --user alice
+```
+
+Without the `--`, the CLI rejects them as unknown options (`error: unknown option '--user'`).
 
 ### ZK subcommands
 
@@ -70,10 +79,12 @@ Run `ctg doctor` before changing deploy state or troubleshooting the environment
 </Callout>
 
 <Callout type="note">
-  On mainnet, `ctg deploy <verifier>` and `ctg zk invoke` refuse dev-ceremony artifacts unless you
-  pass `--allow-dev-ceremony`, refuse an imported ceremony whose files changed since import
-  (`CAATINGA_ZK_CEREMONY_TAMPERED`, not waivable), and refuse networks below protocol 27
-  (`CAATINGA_ZK_PROTOCOL_VERSION_UNSUPPORTED`).
+  `ctg deploy <verifier>` and `ctg zk invoke` refuse any network below protocol 27
+  (`CAATINGA_ZK_PROTOCOL_VERSION_UNSUPPORTED`); if the protocol version cannot be read they only
+  warn. On mainnet, `ctg zk build`, `ctg deploy <verifier>` and `ctg zk invoke` also refuse
+  dev-ceremony artifacts unless you pass `--allow-dev-ceremony` (`zk build` is allowed when an
+  imported MPC ceremony is present), and refuse an imported ceremony whose files changed since
+  import (`CAATINGA_ZK_CEREMONY_TAMPERED`, not waivable).
 </Callout>
 
 <Callout type="warning">

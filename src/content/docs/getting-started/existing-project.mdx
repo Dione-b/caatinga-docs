@@ -113,11 +113,10 @@ plain files any frontend can import.
 
 No command creates `caatinga.artifacts.json` in an existing directory (`ctg init` scaffolds a new
 project instead), and without it `ctg doctor` reports `Status: blocked` and `ctg deploy` fails with
-`CAATINGA_ARTIFACT_NOT_FOUND`. Create it once with an empty network map — this is the same file
-`ctg init --minimal` writes:
+`CAATINGA_ARTIFACT_NOT_FOUND`. Create it once with an empty entry for your network — the same shape `ctg init --minimal` writes:
 
 ```bash
-echo '{ "project": "my-dapp", "version": 2, "networks": {} }' > caatinga.artifacts.json
+echo '{ "project": "my-dapp", "version": 2, "networks": { "testnet": { "contracts": {}, "dependencyGraph": {} } } }' > caatinga.artifacts.json
 ```
 
 From here on, Caatinga owns this file: don't edit it by hand, and commit it.
@@ -135,7 +134,7 @@ npx ctg build
 ```
 
 With `buildRoot` set, `ctg build` runs a single `stellar contract build` from the workspace root and
-then checks each configured `wasm` path. Doctor makes no RPC calls; pass `--source <alias>` to also
+then checks each configured `wasm` path. Doctor makes no RPC calls unless ZK circuits are configured; pass `--source <alias>` to also
 check that the identity exists in your Stellar CLI keystore.
 
 ## Step 5: Deploy the graph

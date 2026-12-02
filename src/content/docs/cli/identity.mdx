@@ -24,6 +24,8 @@ npx ctg identity export > stellar-config.b64
 **Flags:**
 - `--path <path>`: Stellar config directory to archive (overrides the default).
 
+Export shells out to the system `tar`, so `tar` must be on `PATH`. Status messages go to stderr, so redirecting stdout gives a clean archive.
+
 <Callout type="warning">
   The output is base64, **not encrypted**. Treat it as key material — pipe it straight into a CI secret store (e.g. `CAATINGA_CI_STELLAR_CONFIG_B64`) rather than saving it to disk.
 </Callout>
@@ -43,7 +45,7 @@ npx ctg identity import stellar-config.b64
 **Flags:**
 - `--path <path>`: Target Stellar config directory to restore into (overrides the default).
 
-As of 3.13.0, imports are hardened against unsafe archive entries and no longer leave the target directory partially replaced when an import fails.
+Import **merges** the archive into the target directory: files in the archive overwrite same-named files and are written with mode `0600`; other existing files are kept. As of 3.13.0, archives containing symlinks or other non-regular entries, absolute paths, backslashes, or paths that escape the target are rejected, import refuses to overwrite a symlink, and a failed import rolls back so the target is never left partially overwritten.
 
 ---
 
@@ -68,7 +70,7 @@ As of 3.13.0, both commands pick the first non-empty value from:
   Earlier versions wrote the tarball to `os.tmpdir()` using a predictable `Date.now()` filename and default permissions, and never deleted it. That means a world-readable copy of your Stellar secret keys could sit on disk indefinitely. Upgrading to 3.9.2+ stops new leaks — it does **not** remove archives already on disk. Check every machine and CI image where `identity export`/`import` has ever run:
 
   ```bash
-  ls -la /tmp/caatinga-stellar-*.tar.gz
+  ls -la "${TMPDIR:-/tmp}"/caatinga-stellar-*.tar.gz
   ```
 
   Delete anything it lists, and rotate the affected keys if the machine is shared or the files may have been picked up by CI artifact upload or backups.

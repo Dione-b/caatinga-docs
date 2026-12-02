@@ -54,7 +54,7 @@ Abbreviated output in a freshly scaffolded project (versions vary):
 
 ℹ ✓ Node.js 22.22.0
 ℹ ✓ Stellar CLI 28.0.0
-ℹ ✓ @stellar/stellar-sdk 16.3.1
+ℹ ✓ @stellar/stellar-sdk 16.0.1
 ℹ ✓ rustc 1.91.1 (<commit> <date>)
 ℹ ✓ wasm32v1-none target installed
 ℹ ✓ Project dependencies installed
@@ -73,4 +73,4 @@ first deploy they list what is still missing, which does not fail the check.
   informational and does not block.
 </Callout>
 
-Run it inside a project: before `ctg init`, the config and artifacts checks fail and doctor ends with `Status: blocked`. Pass `--network <name>` to check another network and `--source alice` to check that the identity alias exists. Doctor makes no RPC calls and does not check account balances.
+Run it inside a project: before `ctg init`, the config and artifacts checks fail and doctor ends with `Status: blocked`. Pass `--network <name>` to check another network and `--source alice` to check that the identity alias exists. Doctor makes no RPC calls (except a protocol-version check per network when `zk.circuits` is configured) and does not check account balances. It does run `npm view @caatinga/cli dist-tags` for the update advisory; set `CAATINGA_SKIP_UPDATE_CHECK=1` to skip it.

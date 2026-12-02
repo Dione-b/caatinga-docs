@@ -14,7 +14,7 @@ Caatinga supports two distinct contract upgrade strategies depending on your sma
 | Strategy | Command | On-Chain Effect | `contractId` |
 | :--- | :--- | :--- | :--- |
 | **In-place** | `ctg upgrade my-contract --network testnet --source alice` | Auto-builds, uploads WASM, and invokes `upgrade --new_wasm_hash` on existing instance | **Preserved** |
-| **Redeploy** | `ctg deploy my-contract --upgrade --network testnet --source alice` | Deploys a new instance (`--upgrade` implies `--force` + upgrade history) | **New ID** |
+| **Redeploy** | `ctg deploy my-contract --upgrade --network testnet --source alice` | Deploys a new instance (`--upgrade` = `--force`, with history `reason: "upgrade"`) | **New ID** |
 
 ---
 
@@ -51,5 +51,28 @@ npx ctg deploy counter --upgrade --network testnet --source alice
 
 ### Behavior & Artifact Rules
 - **Contract ID**: A new Contract ID is assigned on-chain.
-- **Artifact Provenance**: The previous `contractId` is archived in `caatinga.artifacts.json` under `history[].upgradeType: "new-contract"`.
-- **Bindings**: Single-contract redeployment automatically regenerates TypeScript client bindings.
+- **Artifact Provenance**: The previous `contractId` is archived in `caatinga.artifacts.json` with `history[].upgradeType: "new-contract"` and `reason: "upgrade"` (`"force-redeploy"` for `--force`), and the contract gets `upgradeStrategy: "redeploy"`.
+- **Bindings**: Every `ctg deploy` regenerates TypeScript bindings for each contract it actually deployed, unless you pass `--no-generate` or the config has no `frontend` block. A generation failure only prints a warning.
+
+<Warning>
+  `--upgrade` and `--force` turn off the "already deployed" skip for **every contract the command
+  covers**, and `ctg deploy <name>` includes its dependencies by default. So
+  `ctg deploy vault --upgrade` also redeploys `token` with a new ID, and `ctg deploy --upgrade` with
+  no name redeploys the whole graph. Pass `--no-deps` to redeploy only the named contract.
+</Warning>
+
+<Callout type="note">
+  `ctg deploy --if-changed` (also used by `ctg regression`) redeploys a contract whose WASM changed,
+  with a new ID, but writes **no history entry**: history is only recorded with `--force` or
+  `--upgrade`. The previous ID is then not available to `ctg rollback`.
+</Callout>
+
+## 3. Rollback (`ctg rollback`)
+
+```bash
+npx ctg rollback counter --to <previous-contractId> --network testnet
+```
+
+Rollback only edits `caatinga.artifacts.json`: it restores a `contractId` recorded in `history` and
+appends a `reason: "rollback"` entry. Nothing changes on-chain, and it cannot undo an in-place
+upgrade (the ID did not change).

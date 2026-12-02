@@ -14,7 +14,7 @@ Before using Caatinga, ensure your environment meets the prerequisites for Node.
 | Tool | Minimum Version | Recommended | Notes |
 | :--- | :--- | :--- | :--- |
 | **Node.js** | `>=22.0.0` | `22.x LTS` | Required to run Caatinga CLI & client |
-| **pnpm / npm** | `pnpm >= 9` | `pnpm` | Package manager |
+| **npm / pnpm / yarn** | any | `npm` | Templates assume npm; Caatinga does not check the package manager |
 | **Rust toolchain** | `1.91.1+` | `stable` | Target `wasm32v1-none`; checked by `ctg doctor`. Avoid `1.91.0` (see below) |
 | **Stellar CLI** | `23.0.0+` | `28.0.0` (last tested) | Used under the hood for WASM operations |
 
@@ -46,7 +46,7 @@ Caatinga relies on the official `stellar` command line interface for low-level c
 brew install stellar-cli
 
 # Linux / Cargo
-cargo install --locked stellar-cli --features opt
+cargo install --locked stellar-cli --version 28.0.0
 ```
 
 <Warning>

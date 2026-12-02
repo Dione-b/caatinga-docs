@@ -39,7 +39,7 @@ The single entry point for defining your project structure, contract crates, top
 Before any contract is deployed, Caatinga builds a Directed Acyclic Graph (DAG) of contract dependencies. It validates that no circular dependencies exist and calculates the precise deployment order.
 
 ### 3. Versioned Artifact Store (`caatinga.artifacts.json`)
-Every WASM hash, Contract ID, deployment timestamp, network ID, and upgrade history entry is persisted in a deterministic JSON schema (Schema v2).
+Each contract's WASM hash, contract ID, deploy timestamp, source/WASM paths, resolved deploy args, deploy metadata (git commit, rustc and Caatinga versions) and history are persisted per configured network name in a deterministic JSON schema (schema v2; v1 files are still read).
 
 ### 4. Client Bindings Engine
 Generates TypeScript interfaces, methods, and XDR decoders tailored to your deployed contracts, enabling instantaneous frontend integration without manually inspecting XDR specs.

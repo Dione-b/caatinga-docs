@@ -62,8 +62,10 @@ token
 ```
 
 1. **`token`** has 0 dependencies → Deployed first. Its Contract ID is recorded.
-2. **`vault`** depends on `token` → Deployed second. Caatinga resolves the `${contracts.token.contractId}` placeholder in `vault`'s `deployArgs` from the artifacts. A placeholder must reference a contract listed in `dependsOn`; this is validated when the config loads.
-3. **`market`** depends on `token` and `vault` → Deployed third once both prerequisites are confirmed on-chain.
+2. **`vault`** depends on `token` → Deployed second. Caatinga resolves the `${contracts.token.contractId}` placeholder in `vault`'s `deployArgs` from the artifacts. When a `deployArgs` value is exactly `${contracts.<name>.contractId}`, the config loader checks that `<name>` exists (`CAATINGA_CONTRACT_DEPENDENCY_NOT_FOUND`) and is listed in `dependsOn` (`CAATINGA_INVALID_CONFIG`). A placeholder embedded in a longer string is substituted at deploy time but not checked against `dependsOn`. The only other placeholder is `${source.address}`; anything else fails with `CAATINGA_DEPLOY_ARG_PLACEHOLDER_INVALID`.
+3. **`market`** depends on `token` and `vault` → Deployed third, once both dependencies have a `contractId` in the artifacts. Pass `--verify-deps` to also confirm on-chain (`stellar contract fetch`) that each dependency exists before deploying.
+
+A contract that already has a `contractId` on the target network is reported as `[skipped]` unless you pass `--force`, `--upgrade` or `--if-changed`. `ctg deploy <name>` also deploys missing dependencies first; pass `--no-deps` to deploy only the named contract.
 
 ## Cycle Validation
 
