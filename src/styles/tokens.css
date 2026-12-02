@@ -53,6 +53,10 @@
   --color-accent: #ffde00;
   --color-on-accent: #000000;
 
+  /* Yellow as text: readable on the dark surfaces; darkened for light mode */
+  --color-primary-ink: #ffde00;
+  --color-row-alt: #0a0a0a;
+
   --color-success: #ffde00;
   --color-success-fill: #111111;
   --color-on-success-fill: #ffffff;
@@ -64,6 +68,54 @@
   --color-danger: #ff4444;
   --color-danger-fill: #111111;
   --color-on-danger-fill: #ffffff;
+}
+
+/* Light mode: same brutalist system, inverted. Yellow stays a fill (buttons,
+   markers); anything that renders yellow as text switches to primary-ink. */
+:root {
+  color-scheme: dark;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --color-bg: #ffffff;
+  --color-surface: #f4f4f4;
+  --color-surface-alt: #ebebeb;
+  --color-border: #c9c9c9;
+  --color-divider: #e2e2e2;
+
+  --color-ink: #000000;
+  --color-text-body: #262626;
+  --color-muted: #595959;
+
+  --color-primary-ink: #6e5800;
+  --color-primary-soft: rgba(255, 222, 0, 0.25);
+  --color-row-alt: #f8f8f8;
+
+  --color-success-fill: #f4f4f4;
+  --color-on-success-fill: #000000;
+  --color-warning-fill: #f4f4f4;
+  --color-on-warning-fill: #000000;
+  --color-danger: #c4161c;
+  --color-danger-fill: #f4f4f4;
+  --color-on-danger-fill: #000000;
+}
+
+:root[data-theme="light"] :is(.text-primary, .text-accent, .text-success, .text-warning, .text-primary-hover) {
+  color: var(--color-primary-ink);
+}
+
+/* Shiki emits both palettes as CSS variables (defaultColor: false) */
+.astro-code,
+.astro-code span,
+.shiki,
+.shiki span {
+  color: var(--shiki-dark);
+}
+
+:root[data-theme="light"] :is(.astro-code, .astro-code span, .shiki, .shiki span) {
+  color: var(--shiki-light);
 }
 
 :root {
@@ -131,7 +183,7 @@
 
   .docs-content h1 {
     font-size: clamp(1.5rem, 5vw, 2.4rem);
-    color: #ffffff;
+    color: var(--color-ink);
     margin-top: 1.5rem;
     margin-bottom: 1.25rem;
     overflow-wrap: break-word;
@@ -140,12 +192,12 @@
   /* Section dividers — solid yellow block on the left */
   .docs-content h2 {
     font-size: clamp(1.25rem, 3.5vw, 1.75rem);
-    color: #ffffff;
+    color: var(--color-ink);
     margin-top: 2.25rem;
     margin-bottom: 1rem;
     padding: 0.5rem 0 0.5rem 0.85rem;
-    border-left: 4px solid #ffde00;
-    background: #111111;
+    border-left: 4px solid var(--color-primary);
+    background: var(--color-surface);
   }
 
   /* Subtitles and headings */
@@ -156,7 +208,7 @@
     text-transform: none;
     letter-spacing: -0.01em;
     font-size: clamp(1.1rem, 2.5vw, 1.25rem);
-    color: #ffffff;
+    color: var(--color-ink);
     margin-top: 1.75rem;
     margin-bottom: 0.75rem;
   }
@@ -166,7 +218,7 @@
   .docs-content h6 {
     font-family: var(--font-sans);
     font-weight: 600;
-    color: #ffffff;
+    color: var(--color-ink);
     margin-top: 1.5rem;
     margin-bottom: 0.5rem;
   }
@@ -176,7 +228,7 @@
   .docs-content li,
   .docs-content td,
   .docs-content th {
-    color: #cccccc;
+    color: var(--color-text-body);
     line-height: 1.7;
   }
 
@@ -187,14 +239,14 @@
   }
 
   .docs-content a {
-    color: #ffde00;
+    color: var(--color-primary-ink);
     text-decoration: underline;
     text-underline-offset: 3px;
     word-break: break-word;
   }
 
   .docs-content a:hover {
-    color: #ffffff;
+    color: var(--color-ink);
   }
 
   .docs-content ul {
@@ -213,9 +265,9 @@
   .docs-content :not(pre, h1, h2, h3, h4, h5, h6) > code {
     font-family: var(--font-mono);
     font-size: 0.85em;
-    color: #ffde00;
-    background: #1a1a1a;
-    border: 1px solid #333333;
+    color: var(--color-primary-ink);
+    background: var(--color-surface-alt);
+    border: 1px solid var(--color-border);
     border-radius: 999px;
     padding: 0.15em 0.65em;
     font-weight: 500;
@@ -231,37 +283,37 @@
     overflow-x: auto;
     border-collapse: collapse;
     margin: 1.5rem 0;
-    border: 1px solid #333333;
-    background: #000000;
+    border: 1px solid var(--color-border);
+    background: var(--color-bg);
     -webkit-overflow-scrolling: touch;
   }
 
   .docs-content th,
   .docs-content td {
-    border: 1px solid #333333;
+    border: 1px solid var(--color-border);
     padding: 0.6rem 1rem;
     white-space: nowrap;
   }
 
   .docs-content th {
-    background: #111111;
+    background: var(--color-surface);
     font-family: var(--font-mono);
     text-transform: uppercase;
     font-size: 0.8rem;
     letter-spacing: 0.04em;
-    color: #ffde00;
+    color: var(--color-primary-ink);
   }
 
   .docs-content tr:nth-child(even) {
-    background: #0a0a0a;
+    background: var(--color-row-alt);
   }
 
   /* Code blocks — hard-edged terminal panels */
   .docs-content pre,
   .astro-code {
     border-radius: 0 !important;
-    border: 2px solid #333333;
-    background-color: #111111 !important;
+    border: 2px solid var(--color-border);
+    background-color: var(--color-surface) !important;
     padding: 1rem;
     margin: 1.5rem 0;
     font-family: var(--font-mono);
