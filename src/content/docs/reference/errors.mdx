@@ -54,7 +54,7 @@ When a command fails, the CLI prints the message, `Code: CAATINGA_…` and a `Hi
 ### `CAATINGA_INVALID_CONFIG`
 - **Category**: Configuration
 - **Description**: Project or client configuration failed validation.
-- **Common Causes**: Schema violations in `caatinga.config.ts`; a `${contracts.X.contractId}` placeholder whose contract is not in `dependsOn`; an invalid `expect` matcher (non-numeric `minLength`/`maxLength`, invalid `matches` regex); in `@caatinga/client`, a `readSourceAccount` / `sourceAccount` that is not a `G…` key; and most commonly, running `ctg generate` without `frontend.bindingsOutput` — which includes every project scaffolded with `--minimal`.
+- **Common Causes**: Schema violations in `caatinga.config.ts`; a `${contracts.X.contractId}` placeholder whose contract is not in `dependsOn`; an invalid `expect` matcher (non-numeric `minLength`/`maxLength`, invalid `matches` regex); in `@caatinga/client`, a `readSourceAccount` / `sourceAccount` that is not a `G…` key; for `ctg zk`, an unknown circuit name, no circuits configured, or a circuit without a usable `verifierContract` (`zk invoke`, `zk build --embed-vk`); and most commonly, running `ctg generate` without `frontend.bindingsOutput` — which includes every project scaffolded with `--minimal`.
 - **How to Fix**: As of 3.9.2, the error prints the exact snippet to paste:
 
   ```ts
@@ -161,8 +161,8 @@ When a command fails, the CLI prints the message, `Code: CAATINGA_…` and a `Hi
 ### `CAATINGA_ZK_EMBED_VK_UNSUPPORTED`
 - **Category**: ZK
 - **Description**: `ctg zk invoke --embed-vk` was requested but the embedded verification key is not available.
-- **Common Causes**: `contracts/verifier/src/vk.rs` is missing or still the scaffold placeholder, or the verifier on chain was deployed before `vk.rs` was generated.
-- **How to Fix**: Run `ctg zk build <circuit> --embed-vk`, then `ctg build verifier` and `ctg upgrade verifier --source <admin>` (or `ctg deploy verifier --upgrade` for a pre-3.13.0 verifier). Or use the dynamic-VK flow without `--embed-vk`. The error keeps the original Stellar CLI trap as its cause.
+- **Common Causes**: `src/vk.rs` in the crate of the circuit's `verifierContract` is missing or still the scaffold placeholder, or the verifier on chain was deployed before `vk.rs` was generated. Before 3.17.0 the CLI always looked at `contracts/verifier/src/vk.rs`; it now follows `verifierContract`, and the error names the file it checked.
+- **How to Fix**: Run `ctg zk build <circuit> --embed-vk`, then `ctg build <verifier>` and `ctg upgrade <verifier> --source <admin>` (or `ctg deploy <verifier> --upgrade` for a pre-3.13.0 verifier). Or use the dynamic-VK flow without `--embed-vk`. The error keeps the original Stellar CLI trap as its cause.
 
 ---
 
@@ -174,11 +174,63 @@ When a command fails, the CLI prints the message, `Code: CAATINGA_…` and a `Hi
 
 ---
 
+### `CAATINGA_ZK_DEV_CEREMONY_BLOCKED`
+- **Category**: ZK / Mainnet guardrail
+- **Description**: A ZK operation was blocked on mainnet because the circuit artifacts come from a single-party development ceremony.
+- **Common Causes**: `ctg zk build`, `ctg deploy <verifier>` or `ctg zk invoke` found `.artifacts/zk/<circuit>/ceremony.json` with `type: dev-single-party` while targeting mainnet (detected by name or by passphrase).
+- **How to Fix**: Use testnet for dev work and audited MPC ceremony artifacts for production. `--allow-dev-ceremony` overrides the block for conscious testing only. See [ZK production guardrails](/docs/zk/overview#production-guardrails).
+
+---
+
+### `CAATINGA_ZK_VERIFICATION_FAILED`
+- **Category**: ZK
+- **Description**: On-chain proof verification returned `false`.
+- **Common Causes**: The proof does not match the verification key or the public signals — usually stale artifacts after a circuit change, or wrong inputs.
+- **How to Fix**: Re-run `ctg zk build` if the circuit changed, then `ctg zk prove`, and check `.artifacts/zk/<circuit>/public.json` holds the expected public signals.
+
+---
+
+### `CAATINGA_ZK_INVOKE_FAILED`
+- **Category**: ZK
+- **Description**: The verifier invocation was rejected or returned an invocation error.
+- **Common Causes**: Verifier not deployed on the target network, wrong `verifierContract`, or malformed proof arguments.
+- **How to Fix**: Confirm the verifier is deployed (`caatinga.artifacts.json`) and that `zk.circuits.<name>.verifierContract` points to it, then retry with fresh proof artifacts.
+
+---
+
+### `CAATINGA_ZK_VK_REQUIRED`
+- **Category**: ZK
+- **Description**: A ZK operation needs a verification key that was not provided.
+- **Common Causes**: A library call (such as `invokeVerifier` without `embedVk`) got no verification key. As of 3.17.0, `ctg zk prove` and `ctg zk invoke` check for `verification_key.json` first and report a missing one as `CAATINGA_ARTIFACT_NOT_FOUND`.
+- **How to Fix**: Run `ctg zk build <circuit>` to regenerate `verification_key.json`.
+
+---
+
+### `CAATINGA_ZK_DOWNLOAD_FAILED`
+- **Category**: ZK / Toolchain
+- **Description**: Circom, snarkjs or the dev powers-of-tau could not be downloaded.
+- **Common Causes**: No network access, a proxy blocking GitHub, or the artifact host being unavailable.
+- **How to Fix**: Check connectivity and re-run `ctg zk build`. Tools are cached in `~/.caatinga/zk-tools` once downloaded.
+
+---
+
+### `CAATINGA_ZK_UNSUPPORTED_PLATFORM`
+- **Category**: ZK / Toolchain
+- **Description**: No supported ZK tool build exists for the current OS or architecture.
+- **Common Causes**: On macOS arm64, Linux arm64 and Windows there is no pinned Circom release asset, and no `circom` 2.1.9+ (2.x) was found via `CAATINGA_CIRCOM` or `PATH`.
+- **How to Fix**: Install `circom` 2.1.9+ (`cargo install --locked --git https://github.com/iden3/circom`) and put it on `PATH`, or set `CAATINGA_CIRCOM`. Such a binary is not checksum-verified by Caatinga. Or run the ZK workflow on Linux or macOS amd64.
+
+<Callout type="note">
+  The `@caatinga/zk` library throws `ZkError` with the shorter codes `ZK_DEV_CEREMONY_BLOCKED`, `ZK_VERIFY_FAILED`, `ZK_INVOKE_FAILED`, `ZK_VK_REQUIRED`, `ZK_DOWNLOAD_FAILED`, `ZK_UNSUPPORTED_PLATFORM`, `ZK_CHECKSUM_MISMATCH` and `ZK_CEREMONY_INCOMPATIBLE`. The CLI maps each to the `CAATINGA_ZK_*` code of the same name (`ZK_VERIFY_FAILED` → `CAATINGA_ZK_VERIFICATION_FAILED`).
+</Callout>
+
+---
+
 ### `CAATINGA_ARTIFACT_NOT_FOUND`
 - **Category**: Artifacts
-- **Description**: `caatinga.artifacts.json` is missing or requested contract entry does not exist.
-- **Common Causes**: Attempting `ctg invoke`, `read`, `generate`, `inspect`, `upgrade`, `sync-env`, `rollback` or `wire` before running `ctg deploy`; or the built Wasm is not at the configured `wasm` path (for example `CARGO_TARGET_DIR` redirected the build output).
-- **How to Fix**: Run `npx ctg deploy --network <network> --source <alias>` to record the contract. For a missing Wasm, run `ctg build`; if `CARGO_TARGET_DIR` is set, unset it or update `wasm` in `caatinga.config.ts`.
+- **Description**: A required artifact is missing: `caatinga.artifacts.json`, a contract entry, a built Wasm, or the files of an earlier ZK step.
+- **Common Causes**: Attempting `ctg invoke`, `read`, `generate`, `inspect`, `upgrade`, `sync-env`, `rollback` or `wire` before running `ctg deploy`; the built Wasm is not at the configured `wasm` path (for example `CARGO_TARGET_DIR` redirected the build output); or, as of 3.17.0, a ZK step ran before the one that produces its files (`ctg zk prove` before `ctg zk build`, `ctg zk invoke` before `ctg zk prove`).
+- **How to Fix**: Run `npx ctg deploy --network <network> --source <alias>` to record the contract. For a missing Wasm, run `ctg build`; if `CARGO_TARGET_DIR` is set, unset it or update `wasm` in `caatinga.config.ts`. For ZK files, run the command the hint names, such as ``Run `ctg zk build main`, then `ctg zk prove main` first.``
 
 ---
 
@@ -348,22 +400,6 @@ Thrown by `@caatinga/client`. See [Client API](/docs/client/caatinga-client).
 
 ---
 
-### `CAATINGA_ZK_DEV_CEREMONY_BLOCKED`
-- **Category**: ZK / Security
-- **Description**: A mainnet operation was blocked because the artifacts come from a single-party dev ceremony.
-- **Common Causes**: `ctg zk build`, `ctg deploy <verifier>` or `ctg zk invoke` on mainnet with a dev ceremony.
-- **How to Fix**: Use testnet for development, or import audited MPC ceremony artifacts with `ctg zk import-ceremony`. `--allow-dev-ceremony` is for conscious testing only.
-
----
-
-### `CAATINGA_ZK_UNSUPPORTED_PLATFORM`
-- **Category**: ZK
-- **Description**: No usable `circom` exists for this OS/architecture.
-- **Common Causes**: As of 3.14.1, on macOS arm64, Linux arm64 and Windows (no pinned release asset) no `circom` 2.1.9+ (2.x) was found via `CAATINGA_CIRCOM` or `PATH`.
-- **How to Fix**: Install `circom` 2.1.9+ and put it on `PATH`, or set `CAATINGA_CIRCOM`. Such a binary is not checksum-verified by Caatinga.
-
----
-
 <Callout type="note">
-  This catalog is a curated subset of the 78 public `CAATINGA_*` codes (see the full table in the repository's `docs/errors.md`) — absence from this page does not mean a code doesn't exist. See `packages/core/src/errors/CaatingaErrorCode.ts` for the full enum, and note that the no-retry/retry classification for transient failures (used by `deploy`, `upgrade`, and post-deploy hooks) is enforced against `error.code` directly as of 3.9.2, not by scanning error message text.
+  This catalog is a curated subset of the 79 public `CAATINGA_*` codes (see the full table in the repository's `docs/errors.md`) — absence from this page does not mean a code doesn't exist. See `packages/core/src/errors/CaatingaErrorCode.ts` for the full enum, and note that the no-retry/retry classification for transient failures (used by `deploy`, `upgrade`, and post-deploy hooks) is enforced against `error.code` directly as of 3.9.2, not by scanning error message text.
 </Callout>
