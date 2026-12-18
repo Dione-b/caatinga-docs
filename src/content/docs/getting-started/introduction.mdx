@@ -56,7 +56,7 @@ Caatinga operates on two source of truth files in your workspace:
 - **`caatinga.artifacts.json`**: Deterministic record storing contract IDs, WASM hashes, deployment timestamps, network states, and upgrade history.
 
 <Callout type="tip">
-  Never edit `caatinga.artifacts.json` manually. Caatinga updates this file atomically during builds and deployments.
+  Never edit `caatinga.artifacts.json` manually. Caatinga updates this file atomically during deploys, upgrades, rollbacks and `ctg migrate artifacts` (`ctg build` does not touch it).
 </Callout>
 
 ## Using Caatinga with AI agents

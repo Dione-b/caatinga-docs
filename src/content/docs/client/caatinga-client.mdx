@@ -25,7 +25,7 @@ const client = createCaatingaClient({
   },
   // JSON imports widen `version` to number; the cast restores the artifacts schema type.
   artifacts: artifactsJson as CaatingaArtifacts,
-  wallet: myWalletAdapter, // optional since 3.12.0 — needed only for invoke()
+  wallet: myWalletAdapter, // optional since 3.12.0 — required for invoke() and buildXdr()
   contracts: {
     counter: {
       binding: Counter,
@@ -34,6 +34,15 @@ const client = createCaatingaClient({
   walletTimeout: 30_000,
 });
 ```
+
+| Field | Type | Default | Notes |
+| :--- | :--- | :--- | :--- |
+| `network` | `{ name, rpcUrl, networkPassphrase }` | required | `name` must match the network key in `caatinga.artifacts.json`, otherwise calls fail with `CAATINGA_CONTRACT_ARTIFACT_NOT_FOUND` |
+| `artifacts` | `CaatingaArtifacts` | required | |
+| `contracts` | `Record<string, { binding, contractId? }>` | required | `contractId` overrides the artifact lookup |
+| `wallet` | `CaatingaWalletAdapter` | none | Required for `invoke()` and `buildXdr()` |
+| `walletTimeout` | `number` (ms) | none (no timeout) | Exceeding it throws `CAATINGA_WALLET_TIMEOUT` |
+| `readSourceAccount` | `string` | `DEFAULT_READ_SOURCE_ACCOUNT` | Must be a `G…` public key, otherwise `CAATINGA_INVALID_CONFIG` |
 
 ## 2. Invocation Methods
 
@@ -45,12 +54,25 @@ account is, in order: the per-call `sourceAccount` option, the connected wallet'
 `readSourceAccount` from the client config, then `DEFAULT_READ_SOURCE_ACCOUNT` (exported; the Stellar
 null account, never sent to RPC).
 
+A wallet that rejects with `CAATINGA_WALLET_NOT_CONNECTED` (or returns an empty key) falls through to
+the next source; any other wallet error, such as `CAATINGA_WALLET_TIMEOUT`, is rethrown.
+`sourceAccount` and `readSourceAccount` must be 56-character `G…` keys, or the call throws
+`CAATINGA_INVALID_CONFIG` before any RPC call.
+
+Read options are `{ debugRaw?: boolean; sourceAccount?: string }`. A lone object argument is read
+as options only when every key is an option key; when the method takes args, pass options third:
+`read("balance", { id }, { sourceAccount })`.
+
+A contract `Result` that is `Err` throws `CAATINGA_XDR_RESULT_FAILED`; a simulation with no result
+throws `CAATINGA_READ_RESULT_MISSING`; other unclassified simulation errors throw
+`CAATINGA_XDR_PREPARE_FAILED`.
+
 ```typescript
 const count = await client.contract("counter").read<number>("get");
 ```
 
 ### `simulate<T>(method, args?, options?)`
-Simulates execution and returns the raw simulation result payload (including cost, events, and raw XDR).
+Simulates execution and returns `{ status: "simulated", contract, method, contractId, result }`. With `{ debugRaw: true }`, `raw` also holds the binding's simulated transaction object (cost, events and XDR live inside it).
 
 ```typescript
 const sim = await client.contract("counter").simulate<number>("get", { debugRaw: true });
@@ -61,16 +83,58 @@ Signs and submits a state-changing transaction via the connected wallet adapter.
 
 ```typescript
 const result = await client.contract("counter").invoke<number>("increment");
-// Returns { status, contractId, transactionHash, result? }
+// Returns { status: "confirmed" | "failed" | "pending", contract, method, contractId,
+//           transactionHash?, result?, resultXdr?, diagnosticEvents? }
 ```
 
-### `buildXdr(method, args?)`
+Options are `{ debugXdr?, debugRaw?, restore? }`; `debugXdr` adds `xdr: { unsigned, prepared, signed }`
+to the result. `status` is `"confirmed"` only for RPC `SUCCESS`, `"failed"` for `FAILED`/`ERROR` and
+`"pending"` otherwise. An on-chain failure is **returned** with `status: "failed"`, not thrown, so
+check `status`.
+
+#### Restoring archived state
+
+As of 3.13.0, if the call touches archived Soroban state, pass `{ restore: true }` and a compatible
+generated binding submits a RestoreFootprint transaction first, signed by the connected wallet
+(after the wallet network check), then runs the call:
+
+```typescript
+await client.contract("counter").invoke("increment", { restore: true });
+// Methods with args: invoke("set", { value: 1 }, { restore: true })
+```
+
+Without it, the call fails with `CAATINGA_SIMULATION_ENTRY_ARCHIVED`. Because `restore` is an option
+key, a single object argument whose keys are all invoke option keys (`debugXdr`, `debugRaw`,
+`restore`) is read as options, not as method args. A custom `CaatingaBindingAdapter` (passed to
+`new CaatingaContractClient(config, name, registration, adapter)`) receives the binding options as
+`methodOptions`.
+
+### `buildXdr(method, args?, options?)`
 Builds and prepares the unsigned/prepared XDR transaction payload without signing or submitting to the network.
+It requires a connected wallet (its public key is the transaction source). The second argument is
+always treated as method args, so `options` (`{ debugRaw }`) must be the third argument.
 
 ```typescript
 const tx = await client.contract("counter").buildXdr("increment");
-// Returns { unsignedXdr, preparedXdr }
+// Returns { contract, method, contractId, unsignedXdr, preparedXdr }
 ```
+
+### Simulation errors
+
+As of 3.13.0, common simulation failures from `read()`, `simulate()`, `invoke()` and `buildXdr()` (including
+errors raised inside the binding's `result` getter and `signAndSend`) have their own codes:
+
+| Code | Meaning |
+| :--- | :--- |
+| `CAATINGA_SIMULATION_ACCOUNT_NOT_FOUND` | Source account does not exist on the network — fund it |
+| `CAATINGA_SIMULATION_RESOURCE_LIMIT` | Budget or resource-fee limit exceeded (e.g. `Error(Budget, ExceededLimit)`) |
+| `CAATINGA_SIMULATION_ENTRY_ARCHIVED` | Archived state must be restored — retry `invoke()` with `{ restore: true }`; for `read()`/`simulate()`, restore with a separate RestoreFootprint transaction |
+
+<Callout type="warning">
+  Before 3.13.0 these surfaced as `CAATINGA_XDR_PREPARE_FAILED`, `CAATINGA_XDR_SUBMIT_FAILED` or the
+  raw SDK error. Code that branches on those codes for these cases must handle the new ones. Other
+  errors keep their previous codes. See [Error Reference](/docs/reference/errors).
+</Callout>
 
 ---
 

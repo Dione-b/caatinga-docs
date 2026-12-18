@@ -1,0 +1,421 @@
+---
+// Plays the first-run CLI flow, init → read, one stage at a time. Output lines
+// mirror what each `ctg` command logs; IDs are illustrative and shortened.
+
+type LineKind = "info" | "ok" | "blank";
+interface Line {
+  kind: LineKind;
+  text?: string;
+  /** Substring of `text` rendered in the accent color (IDs, results). */
+  mark?: string;
+}
+interface Stage {
+  name: string;
+  cmd: string;
+  lines: Line[];
+}
+
+const stages: Stage[] = [
+  {
+    name: "init",
+    cmd: "npx ctg init my-dapp",
+    lines: [
+      { kind: "ok", text: "Project created" },
+      { kind: "blank" },
+      { kind: "info", text: "Project: my-dapp" },
+      { kind: "info", text: "Template: react-vite-counter@0.1.0" },
+      { kind: "blank" },
+      { kind: "info", text: "Next steps:" },
+      { kind: "info", text: "  cd my-dapp" },
+      { kind: "info", text: "  npm install" },
+    ],
+  },
+  {
+    name: "build",
+    cmd: "npx ctg build",
+    lines: [
+      { kind: "ok", text: "Contract built: counter" },
+      { kind: "info", text: "  WASM: ./contracts/counter/target/wasm32v1-none/release/counter.wasm" },
+    ],
+  },
+  {
+    name: "deploy",
+    cmd: "npx ctg deploy --network testnet --source alice",
+    lines: [
+      { kind: "info", text: "Network: testnet (flag)" },
+      { kind: "ok", text: "Deploy complete" },
+      { kind: "blank" },
+      { kind: "info", text: "[deployed] counter" },
+      { kind: "info", text: "  Contract ID: CBQH…V4TZ", mark: "CBQH…V4TZ" },
+      { kind: "info", text: "Artifacts updated: caatinga.artifacts.json" },
+    ],
+  },
+  {
+    name: "generate",
+    cmd: "npx ctg generate --network testnet",
+    lines: [
+      { kind: "info", text: "Network: testnet (flag)" },
+      { kind: "ok", text: "Client generated" },
+      { kind: "blank" },
+      { kind: "info", text: "Contract: counter" },
+      { kind: "info", text: "Import path: ./src/contracts/generated/counter" },
+    ],
+  },
+  {
+    name: "invoke",
+    cmd: "npx ctg invoke counter.increment --source alice",
+    lines: [
+      { kind: "info", text: "Network: testnet (config)" },
+      { kind: "ok", text: "Invoke complete" },
+      { kind: "blank" },
+      { kind: "info", text: "Contract: counter" },
+      { kind: "info", text: "Method: increment" },
+      { kind: "info", text: "1", mark: "1" },
+    ],
+  },
+  {
+    name: "read",
+    cmd: "npx ctg read counter.get",
+    lines: [
+      { kind: "info", text: "Network: testnet (config)" },
+      { kind: "ok", text: "Read complete" },
+      { kind: "blank" },
+      { kind: "info", text: "Contract: counter" },
+      { kind: "info", text: "Method: get" },
+      { kind: "info", text: "1", mark: "1" },
+    ],
+  },
+];
+
+// Server-rendered state (and what reduced-motion / no-JS visitors see).
+const initial = 2;
+
+// Server-rendered output for the initial stage, as HTML (built here because
+// Astro's parser does not like multi-line expressions inside <pre>).
+const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const initialHtml = stages[initial].lines
+  .map((line) => {
+    if (line.kind === "blank") return `<span class="ln">\n</span>`;
+    const ok = line.kind === "ok";
+    const text = line.text ?? "";
+    const at = line.mark ? text.lastIndexOf(line.mark) : -1;
+    const before = at >= 0 ? text.slice(0, at) : text;
+    const mark = at >= 0 && line.mark ? `<span class="mark">${esc(line.mark)}</span>` : "";
+    const after = at >= 0 && line.mark ? text.slice(at + line.mark.length) : "";
+    return (
+      `<span class="ln"><span class="${ok ? "ok" : "i"}">${ok ? "✔" : "ℹ"}</span> ` +
+      `<span${ok ? ' class="ok"' : ""}>${esc(before)}</span>${mark}${esc(after)}\n</span>`
+    );
+  })
+  .join("");
+---
+
+<figure class="cli-run" data-cli-run data-initial={initial} aria-label="The Caatinga CLI flow, from init to read">
+  <figcaption class="bar">
+    <span>my-dapp</span>
+    <button type="button" class="toggle" data-toggle aria-pressed="false" hidden>Pause</button>
+  </figcaption>
+
+  <ol class="rail">
+    {
+      stages.map((s, i) => (
+        <li>
+          <button
+            type="button"
+            class:list={["step", i < initial && "done", i === initial && "current"]}
+            data-step={i}
+            aria-current={i === initial ? "step" : undefined}
+          >
+            <span class="num">{i + 1}</span>
+            {s.name}
+          </button>
+        </li>
+      ))
+    }
+  </ol>
+
+  <pre class="term" data-term><code><span class="cmd"><span class="prompt">$ </span><span data-cmd>{stages[initial].cmd}</span><span class="caret" aria-hidden="true"></span></span>
+<span data-out set:html={initialHtml} /></code></pre>
+
+  <script is:inline type="application/json" data-stages set:html={JSON.stringify(stages)} />
+</figure>
+
+<style>
+  .cli-run {
+    container-type: inline-size;
+    border: 1px solid var(--color-border);
+    background: var(--color-surface);
+    min-width: 0;
+  }
+
+  .bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    min-height: 2.75rem;
+    padding: 0.375rem 0.5rem 0.375rem 1rem;
+    border-bottom: 1px solid var(--color-border);
+    font-family: var(--font-mono);
+    font-size: 0.8125rem;
+    color: var(--color-muted);
+  }
+
+  .toggle {
+    font-family: var(--font-sans);
+    font-size: 0.8125rem;
+    color: var(--color-muted);
+    padding: 0.25rem 0.5rem;
+    cursor: pointer;
+  }
+
+  .toggle:hover {
+    color: var(--color-ink);
+  }
+
+  .rail {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  @container (min-width: 600px) {
+    .rail {
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+  }
+
+  .step {
+    display: flex;
+    width: 100%;
+    align-items: baseline;
+    gap: 0.4rem;
+    padding: 0.75rem 0.75rem;
+    border-left: 3px solid var(--color-border);
+    font-family: var(--font-mono);
+    font-size: 0.8125rem;
+    color: var(--color-muted);
+    text-align: left;
+    cursor: pointer;
+    transition:
+      border-color 0.25s ease-out,
+      color 0.25s ease-out;
+  }
+
+  .step:hover {
+    color: var(--color-ink);
+  }
+
+  .step .num {
+    font-size: 0.75rem;
+    color: var(--color-muted);
+  }
+
+  .step.done {
+    border-left-color: var(--color-primary);
+  }
+
+  .step.current {
+    border-left-color: var(--color-primary);
+    color: var(--color-ink);
+    background: var(--color-bg);
+  }
+
+  .step:focus-visible,
+  .toggle:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: -2px;
+  }
+
+  .term {
+    margin: 0;
+    padding: 1rem;
+    /* Tall enough for the longest stage, so the box never jumps. */
+    height: calc(10 * 1.7em + 2rem);
+    overflow: hidden;
+    font-family: var(--font-mono);
+    font-size: 0.8125rem;
+    line-height: 1.7;
+    color: var(--color-text-body);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .cmd {
+    color: var(--color-ink);
+  }
+
+  /* Output lines are injected (set:html and the script), so they carry no
+     scope attribute: reach them with :global under the scoped .term. */
+  .prompt,
+  .term :global(.i) {
+    color: var(--color-muted);
+  }
+
+  .term :global(.ok),
+  .term :global(.mark) {
+    color: var(--color-primary-ink);
+  }
+
+  .caret {
+    display: inline-block;
+    width: 0.55em;
+    height: 1.1em;
+    margin-left: 1px;
+    vertical-align: -0.15em;
+    background: var(--color-ink);
+    opacity: 0;
+  }
+
+  .cli-run.typing .caret {
+    opacity: 1;
+  }
+
+  /* Narrow boxes wrap the long WASM path, so give the output more room. */
+  @container (max-width: 420px) {
+    .term {
+      height: calc(12 * 1.7em + 2rem);
+    }
+  }
+</style>
+
+<script>
+  type Line = { kind: "info" | "ok" | "blank"; text?: string; mark?: string };
+  type Stage = { name: string; cmd: string; lines: Line[] };
+
+  const TYPE_MS = 28;
+  const LINE_MS = 130;
+  const HOLD_MS = 1800;
+  const LOOP_HOLD_MS = 3600;
+
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  function renderLine(line: Line): HTMLElement {
+    const ln = document.createElement("span");
+    ln.className = "ln";
+    if (line.kind === "blank") {
+      ln.textContent = "\n";
+      return ln;
+    }
+    const icon = document.createElement("span");
+    icon.className = line.kind === "ok" ? "ok" : "i";
+    icon.textContent = line.kind === "ok" ? "✔" : "ℹ";
+    ln.append(icon, " ");
+
+    const text = line.text ?? "";
+    const at = line.mark ? text.lastIndexOf(line.mark) : -1;
+    const body = document.createElement("span");
+    if (line.kind === "ok") body.className = "ok";
+    body.textContent = at >= 0 ? text.slice(0, at) : text;
+    ln.append(body);
+    if (at >= 0 && line.mark) {
+      const mark = document.createElement("span");
+      mark.className = "mark";
+      mark.textContent = line.mark;
+      ln.append(mark, text.slice(at + line.mark.length));
+    }
+    ln.append("\n");
+    return ln;
+  }
+
+  for (const root of document.querySelectorAll<HTMLElement>("[data-cli-run]")) {
+    const stages: Stage[] = JSON.parse(
+      root.querySelector("[data-stages]")?.textContent ?? "[]"
+    );
+    const steps = [...root.querySelectorAll<HTMLButtonElement>("[data-step]")];
+    const cmdEl = root.querySelector<HTMLElement>("[data-cmd]")!;
+    const outEl = root.querySelector<HTMLElement>("[data-out]")!;
+    const toggle = root.querySelector<HTMLButtonElement>("[data-toggle]")!;
+
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let current = Number(root.dataset.initial ?? 0);
+    let playing = !reduceMotion;
+    let visible = true;
+    let run = 0; // bumps to cancel an in-flight animation
+
+    function markRail(index: number) {
+      steps.forEach((s, i) => {
+        s.classList.toggle("done", i < index);
+        s.classList.toggle("current", i === index);
+        if (i === index) s.setAttribute("aria-current", "step");
+        else s.removeAttribute("aria-current");
+      });
+    }
+
+    function showInstant(index: number) {
+      current = index;
+      markRail(index);
+      cmdEl.textContent = stages[index].cmd;
+      outEl.replaceChildren(...stages[index].lines.map(renderLine));
+      root.classList.remove("typing");
+    }
+
+    async function waitUntilActive(id: number) {
+      while ((!playing || !visible || document.hidden) && id === run) await sleep(200);
+    }
+
+    async function animate(index: number, id: number) {
+      const stage = stages[index];
+      current = index;
+      markRail(index);
+      outEl.replaceChildren();
+      cmdEl.textContent = "";
+      root.classList.add("typing");
+      for (const ch of stage.cmd) {
+        await waitUntilActive(id);
+        if (id !== run) return;
+        cmdEl.textContent += ch;
+        await sleep(TYPE_MS);
+      }
+      root.classList.remove("typing");
+      await sleep(250);
+      for (const line of stage.lines) {
+        await waitUntilActive(id);
+        if (id !== run) return;
+        outEl.append(renderLine(line));
+        await sleep(LINE_MS);
+      }
+    }
+
+    async function loop(start: number) {
+      const id = ++run;
+      for (let i = start; id === run; i = (i + 1) % stages.length) {
+        await animate(i, id);
+        if (id !== run) return;
+        await sleep(i === stages.length - 1 ? LOOP_HOLD_MS : HOLD_MS);
+        await waitUntilActive(id);
+      }
+    }
+
+    function setPlaying(next: boolean) {
+      playing = next;
+      toggle.textContent = next ? "Pause" : "Play";
+      toggle.setAttribute("aria-pressed", String(!next));
+    }
+
+    steps.forEach((step, i) =>
+      step.addEventListener("click", () => {
+        run++; // stop whatever is animating
+        setPlaying(false);
+        showInstant(i);
+      })
+    );
+
+    toggle.hidden = false;
+    toggle.addEventListener("click", () => {
+      if (playing) {
+        setPlaying(false);
+      } else {
+        setPlaying(true);
+        // Resume from the next stage if the current one is fully shown.
+        loop(outEl.childElementCount >= stages[current].lines.length ? (current + 1) % stages.length : current);
+      }
+    });
+
+    new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+    }).observe(root);
+
+    setPlaying(playing);
+    if (playing) loop(0);
+  }
+</script>

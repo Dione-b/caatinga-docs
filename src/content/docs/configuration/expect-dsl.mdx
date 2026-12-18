@@ -13,22 +13,44 @@ Caatinga includes a declarative Expect DSL shared across `postDeploy`, `postDepl
 
 | Form | Example | Meaning |
 | :--- | :--- | :--- |
-| **Plain string** | `"42"` or `"${source.address}"` | Exact stdout match after placeholder resolution |
-| **`reachable`** | `{ matcher: "reachable" }` | Default in smoke checks (non-empty stdout) |
-| **`equals`** | `{ matcher: "equals", value: "42" }` | Numeric or string value equality |
+| **Plain string** | `"42"` or `"${source.address}"` | Exact match against the trimmed output (placeholders resolved in config hooks and smoke reads, not in `ctg read --expect`) |
+| **`reachable`** | `{ matcher: "reachable" }` | Non-empty output. Default for smoke reads with no `expect`; `postDeploy`/`postDeployRead` hooks without `expect` are not verified |
+| **`equals`** | `{ matcher: "equals", value: "42" }` | Trimmed output equals `String(value)` exactly (no numeric coercion: `"1.0"` ≠ `1`) |
 | **`isArray`** | `{ matcher: "isArray" }` | Parsed JSON payload is an array |
-| **`isNull`** | `{ matcher: "isNull" }` | Output is `null` or empty |
-| **`minLength`** | `{ matcher: "minLength", value: 1 }` | Parsed JSON array length ≥ value |
-| **`maxLength`** | `{ matcher: "maxLength", value: 10 }` | Parsed JSON array length ≤ value |
+| **`isNull`** | `{ matcher: "isNull" }` | Output is `null` (case-insensitive) or empty |
+| **`minLength`** | `{ matcher: "minLength", value: 1 }` | Length of the parsed JSON array (or of the raw output if it is not an array) ≥ `value`; `value` must be numeric |
+| **`maxLength`** | `{ matcher: "maxLength", value: 10 }` | Length of the parsed JSON array (or of the raw output if it is not an array) ≤ `value`; `value` must be numeric |
 | **`contains`** | `{ matcher: "contains", value: "abc" }` | Output substring match |
-| **`matches`** | `{ matcher: "matches", value: "^C[A-Z0-9]+$" }` | Regular expression match |
-| **`jsonEquals`** | `{ matcher: "jsonEquals", value: "[1,2]" }` | Deep JSON equality |
+| **`matches`** | `{ matcher: "matches", value: "^C[A-Z0-9]+$" }` | `new RegExp(value).test(output)`: unanchored unless you use `^…$`, no flags |
+| **`jsonEquals`** | `{ matcher: "jsonEquals", value: "[1,2]" }` | JSON equality after parsing both sides, compared via `JSON.stringify` (object key order matters) |
+
+A non-numeric `minLength`/`maxLength` value or an invalid `matches` regex is a configuration error
+(`CAATINGA_INVALID_CONFIG`), not a failed assertion. A failed assertion raises
+`CAATINGA_POST_DEPLOY_VERIFY_FAILED`.
+
+## Placeholders
+
+`${contracts.<name>.contractId}` and `${source.address}` are resolved in `postDeploy` /
+`postDeployRead` hooks (in a plain-string `expect` and in an object's `value`) and in `smoke.reads`
+(in a plain-string `expect` only). `ctg read --expect` resolves no placeholders: the value is
+compared literally.
+
+## `ctg read --expect`
+
+A value starting with `{` is parsed as a JSON matcher; anything else (including invalid JSON) is a
+plain-string expect:
+
+```bash
+npx ctg read counter.get --expect 0
+npx ctg read registry.list --expect '{"matcher":"minLength","value":1}'
+```
 
 ## Configuration Example
 
 ```typescript
 export default defineConfig({
   project: "my-dapp",
+  // contracts and networks are required (at least one entry each); omitted here
   postDeployRead: [
     {
       contract: "counter",
@@ -40,11 +62,13 @@ export default defineConfig({
   smoke: {
     reads: [
       {
-        contract: "token",
-        method: "name",
-        expect: { matcher: "contains", value: "Governance" },
+        contract: "counter",
+        method: "get",
+        expect: { matcher: "isNull" },
       },
     ],
   },
 });
 ```
+
+`ctg smoke` runs `smoke.reads`; when that list is empty it falls back to `postDeployRead`.
