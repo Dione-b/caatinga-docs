@@ -10,14 +10,16 @@ sidebar:
 This walkthrough takes a fresh `zk-starter` project from scaffold to an on-chain `verify_proof` call on testnet.
 
 <Callout type="note">
-  `ctg zk build` runs a **single-party development ceremony**. Use testnet for this tutorial — mainnet deploy and invoke with dev artifacts are blocked by default. See [Production guardrails](/docs/zk/overview#production-guardrails).
+  `ctg zk build` runs a **single-party development ceremony**. Use testnet for this tutorial —
+  mainnet deploy and invoke with dev artifacts are blocked by default. See [Production
+  guardrails](/docs/zk/overview#production-guardrails).
 </Callout>
 
 ## Prerequisites
 
 Beyond the usual [requirements](/docs/getting-started/requirements):
 
-- The target network is on **Protocol 25+**.
+- The target network is on **Protocol 27+** (the verifier is built with `soroban-sdk` 27).
 - Rust **1.91.1** for the verifier contract (`soroban-sdk = "27.0.6"`).
 - A funded Stellar CLI identity on testnet (this guide uses `alice`).
 
@@ -27,10 +29,10 @@ Circom 2 and snarkjs are installed automatically on the first `ctg zk build`.
 
 There are three ways to start:
 
-| Mode | Command | Result |
-| :--- | :--- | :--- |
-| Full template | `npx ctg zk init my-zk-dapp` | `zk-starter`: multiplier circuit, verifier and Vite UI |
-| ZK minimal | `npx ctg zk init my-zk-dapp --minimal` | Identity circuit and verifier, no frontend |
+| Mode             | Command                                | Result                                                                                          |
+| :--------------- | :------------------------------------- | :---------------------------------------------------------------------------------------------- |
+| Full template    | `npx ctg zk init my-zk-dapp`           | `zk-starter`: multiplier circuit, verifier and Vite UI                                          |
+| ZK minimal       | `npx ctg zk init my-zk-dapp --minimal` | Identity circuit and verifier, no frontend                                                      |
 | Existing project | `npx ctg zk init` (inside the project) | Adds `circuits/` and `contracts/verifier`, merges `verifier` and `zk` into `caatinga.config.ts` |
 
 For this tutorial, use the full template:
@@ -45,27 +47,23 @@ If `circuits/main.circom` or `contracts/verifier` already exist, `zk init` stops
 
 Adding ZK to an existing project requires its dependencies: run `npm install` before `zk init`.
 
-<Callout type="warning">
-  **Adding ZK to an existing project is broken in 3.12.0 and earlier**; the fix ([caatinga#302](https://github.com/Dione-b/caatinga/pull/302)) ships in the next release. Until then:
-  - Without `npm install`, `zk init` reports `No caatinga.config.ts found` even though the file exists.
-  - The default (non-`--minimal`) mode copies `circuits/` but **not** `contracts/verifier`.
-  - The config merge can produce invalid TypeScript when the last contract entry has no trailing comma (as `ctg init --minimal` writes it).
-  - A project with no contracts yet (`contracts: {}`) is rejected with `CAATINGA_INVALID_CONFIG`.
-
-  After running it, check that `contracts/verifier` exists and `caatinga.config.ts` parses; otherwise add them by hand from the [config example](/docs/zk/overview#configuration).
-</Callout>
-
 ## 2. Build the verifier and the circuit
 
 ```bash
 npx ctg build verifier
 npx ctg zk build main
+npx ctg estimate verify main
+npx ctg doctor --network testnet
 ```
 
 - `build verifier` compiles the Soroban Groth16 verifier to WASM.
-- `zk build main` compiles the Circom circuit (`-p bls12381`) and runs the dev trusted setup. Artifacts land in `.artifacts/zk/main/`.
+- `zk build main` compiles the Circom circuit (`circuits/main.circom`, with `-p bls12381`) and runs the dev trusted setup. Artifacts land in `.artifacts/zk/main/`.
+- `estimate verify main` reports the CPU/memory budget of verifying this circuit before you spend anything on-chain.
+- `doctor --network testnet` confirms the network is at protocol 27+ and reports ZK drift.
 
 The first `zk build` also downloads and verifies the ZK toolchain, so it takes longer than later runs.
+
+The steps must run in order. Running `zk prove` before `zk build`, or `zk invoke` before `zk prove`, fails with `CAATINGA_ARTIFACT_NOT_FOUND` and a hint naming the command to run first.
 
 ## 3. Deploy the verifier
 
@@ -77,13 +75,13 @@ The verifier's `contractId` is recorded in `caatinga.artifacts.json`, as for any
 
 ## 4. Set the inputs and prove
 
-Edit `circuits/input.json` with **private signals only**:
+Edit `circuits/input.json` with the circuit's **input signals only**:
 
 ```json
 { "a": "3", "b": "11" }
 ```
 
-Do not add `c` — it is a public output. Including it fails with `CAATINGA_COMMAND_FAILED`, with the snarkjs message `Too many values for input signal c` in the hint.
+Do not add `c` — it is derived from `a` and `b`. Including it fails with [`CAATINGA_ZK_INPUT_CONTAINS_PUBLIC_SIGNALS`](/docs/reference/errors#caatinga_zk_input_contains_public_signals), whose hint names the signal.
 
 ```bash
 npx ctg zk prove main
@@ -110,12 +108,39 @@ The `zk-starter` UI follows a hybrid pattern:
 
 Browser serialization uses `buildVerifyProofBindingArgs` from `@caatinga/zk/browser`. The template reads its network from the `VITE_CAATINGA_*` variables in `.env.local` (written by `ctg sync-env` or a full `ctg deploy`), defaulting to testnet.
 
+## 7. Move to production
+
+The dev ceremony is single-party, so mainnet deploy and invoke with its artifacts are blocked. For production, import the output of an external MPC ceremony and check it offline:
+
+```bash
+npx ctg zk import-ceremony main --ceremony /path/to/ceremony-output
+npx ctg zk verify-ceremony main --no-stamp
+```
+
+`--no-stamp` runs the checks without writing `verifiedAt` to `ceremony.json`, which suits CI. After the import, `ctg zk build` reuses the imported keys instead of running a new dev ceremony.
+
+Once the circuit is frozen you can embed the verification key in the verifier and upgrade it in place (same `contractId`):
+
+```bash
+npx ctg zk build main --embed-vk
+npx ctg build verifier
+npx ctg upgrade verifier --network testnet --source alice --generate --sync-env
+npx ctg zk invoke main --embed-vk --network testnet --source alice
+```
+
+`--embed-vk` writes `src/vk.rs` into the crate of the circuit's `verifierContract`, which must be set. Use the identity you deployed with: the upgrade needs the verifier admin's signature. See [Dynamic VK vs embedded VK](/docs/zk/overview#dynamic-vk-vs-embedded-vk) and [Production guardrails](/docs/zk/overview#production-guardrails).
+
+<Callout type="note">
+  Verifiers scaffolded before 3.17.0 accept non-canonical public signals. See [Public signals must
+  be canonical](/docs/zk/overview#public-signals-must-be-canonical) to update yours.
+</Callout>
+
 ## Template vs minimal
 
-| | `zk init` (zk-starter) | `zk init --minimal` |
-| :--- | :--- | :--- |
-| Frontend | Vite + React | None |
-| Circuit | Multiplier (`a * b = c`) | Identity `template Main()` |
+|          | `zk init` (zk-starter)                 | `zk init --minimal`                  |
+| :------- | :------------------------------------- | :----------------------------------- |
+| Frontend | Vite + React                           | None                                 |
+| Circuit  | Multiplier (`a * b = c`)               | Identity `template Main()`           |
 | Best for | Learning ZK end to end, browser verify | CI, custom UI, headless prove/invoke |
 
 ## Next steps

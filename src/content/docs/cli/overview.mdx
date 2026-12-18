@@ -65,17 +65,19 @@ Without the `--`, the CLI rejects them as unknown options (`error: unknown optio
 | :--- | :--- | :--- |
 | **`ctg zk init`** | Scaffold a ZK project, or add `circuits/` and `contracts/verifier` to an existing one | `[projectName]`, `-t, --template`, `--minimal`, `--force` |
 | **`ctg zk build`** | Compile the circuit and run the trusted setup (reuses imported ceremony artifacts) | `[circuit]`, `--embed-vk`, `-n, --network`, `--allow-dev-ceremony` |
-| **`ctg zk prove`** | Generate a proof from `circuits/input.json` | `[circuit]`, `--debug` |
+| **`ctg zk prove`** | Generate a proof from the circuit's `input.json` | `[circuit]`, `--debug` |
 | **`ctg zk invoke`** | Serialize the proof and call the verifier contract | `[circuit]`, `-s, --source` (required), `-n, --network`, `--embed-vk`, `-y`, `--allow-dev-ceremony` |
 | **`ctg zk import-ceremony`** | Replace dev-ceremony artifacts with an external MPC ceremony, pinned by sha256 | `[circuit]`, `-c, --ceremony <dir>` (required), `--source-url`, `--ceremony-name`, `--participants`, `--retrieved-at` |
-| **`ctg zk verify-ceremony`** | Offline re-check of an imported ceremony (hashes, `snarkjs zkey verify`, VK) | `[circuit]` |
+| **`ctg zk verify-ceremony`** | Offline re-check of an imported ceremony (hashes, `snarkjs zkey verify`, VK) | `[circuit]`, `--no-stamp` |
 
 <Callout type="note">
   As of 3.13.0 the verifier scaffold is upgradeable: its constructor takes an `admin`, passed from
   config as `deployArgs: { admin: "${source.address}" }`. To switch to the embedded verification
-  key, run `ctg zk build --embed-vk` → `ctg build verifier` → `ctg upgrade verifier --source <admin>`
-  (same `contractId`), then `ctg zk prove` again if you are on a dev ceremony. Verifiers scaffolded
-  before 3.13.0 have no `upgrade` entrypoint and need one `ctg deploy verifier --upgrade` first.
+  key, run `ctg zk build --embed-vk` → `ctg build <verifier>` → `ctg upgrade <verifier> --source <admin>`
+  (same `contractId`), then `ctg zk prove` again if you are on a dev ceremony. `--embed-vk` writes
+  `src/vk.rs` in the crate of the circuit's `verifierContract`, which must be set. Verifiers scaffolded
+  before 3.13.0 have no `upgrade` entrypoint and need one `ctg deploy <verifier> --upgrade` first.
+  Full reference: [`ctg zk`](/docs/cli/zk).
 </Callout>
 
 <Callout type="note">
